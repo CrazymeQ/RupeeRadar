@@ -1,0 +1,168 @@
+package com.expensetracker.ui.nav
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavDestination.Companion.hierarchy
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.expensetracker.ui.addtransaction.AddTransactionScreen
+import com.expensetracker.ui.analytics.AnalyticsScreen
+import com.expensetracker.ui.dashboard.DashboardScreen
+import com.expensetracker.ui.onboarding.OnboardingScreen
+import com.expensetracker.ui.onboarding.OnboardingViewModel
+import com.expensetracker.ui.review.ReviewScreen
+import com.expensetracker.ui.settings.BackupRestoreScreen
+import com.expensetracker.ui.settings.BudgetListScreen
+import com.expensetracker.ui.settings.CategoryListScreen
+import com.expensetracker.ui.settings.NotificationSourcesScreen
+import com.expensetracker.ui.settings.RuleListScreen
+import com.expensetracker.ui.settings.SettingsScreen
+import com.expensetracker.ui.transactions.TransactionsScreen
+
+/**
+ * Root navigation graph.
+ *
+ * Start destination is determined by whether onboarding has been completed.
+ * Once complete, the main bottom-nav graph is shown.
+ */
+@Composable
+fun AppNavHost() {
+    val onboardingVm: OnboardingViewModel = viewModel()
+    val startDest = if (onboardingVm.isOnboardingDone)
+        AppDestination.Dashboard.route
+    else
+        AppDestination.Onboarding.route
+
+    val navController = rememberNavController()
+    val navBackStack  by navController.currentBackStackEntryAsState()
+    val currentRoute  = navBackStack?.destination?.route
+
+    val rootRoutes = bottomNavItems.map { it.destination.route }
+
+    // Show bottom nav and FAB only on the four root tabs
+    val showBottomNav = currentRoute in rootRoutes
+    // FAB hidden on Settings tab (no natural "add" action there)
+    val showFab = currentRoute in listOf(
+        AppDestination.Dashboard.route,
+        AppDestination.Transactions.route,
+        AppDestination.Analytics.route
+    )
+
+    Scaffold(
+        bottomBar = {
+            if (showBottomNav) {
+                NavigationBar {
+                    val currentDest = navBackStack?.destination
+                    bottomNavItems.forEach { item ->
+                        NavigationBarItem(
+                            selected = currentDest?.hierarchy?.any {
+                                it.route == item.destination.route
+                            } == true,
+                            onClick  = {
+                                navController.navigate(item.destination.route) {
+                                    popUpTo(navController.graph.findStartDestination().id) {
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
+                                    restoreState    = true
+                                }
+                            },
+                            icon  = { Icon(item.icon, item.label) },
+                            label = { Text(item.label) }
+                        )
+                    }
+                }
+            }
+        },
+        floatingActionButton = {
+            if (showFab) {
+                FloatingActionButton(
+                    onClick = { navController.navigate(AppDestination.AddTransaction.route) },
+                    containerColor = MaterialTheme.colorScheme.primary
+                ) {
+                    Icon(Icons.Filled.Add, "Add transaction")
+                }
+            }
+        }
+    ) { innerPadding ->
+        NavHost(
+            navController    = navController,
+            startDestination = startDest,
+            modifier         = Modifier.padding(innerPadding)
+        ) {
+            // ── Onboarding ────────────────────────────────────────────────────
+            composable(AppDestination.Onboarding.route) {
+                OnboardingScreen(
+                    onFinished = {
+                        navController.navigate(AppDestination.Dashboard.route) {
+                            popUpTo(AppDestination.Onboarding.route) { inclusive = true }
+                        }
+                    }
+                )
+            }
+
+            // ── Main tabs ─────────────────────────────────────────────────────
+            composable(AppDestination.Dashboard.route) {
+                DashboardScreen(
+                    onReviewClick      = { navController.navigate(AppDestination.Review.route) },
+                    onTransactionClick = { navController.navigate(AppDestination.Transactions.route) }
+                )
+            }
+
+            composable(AppDestination.Transactions.route) {
+                TransactionsScreen(
+                    onTransactionClick = { /* detail sheet is inline */ }
+                )
+            }
+
+            composable(AppDestination.Analytics.route) {
+                AnalyticsScreen()
+            }
+
+            composable(AppDestination.Settings.route) {
+                SettingsScreen(
+                    onNavigate = { dest -> navController.navigate(dest.route) }
+                )
+            }
+
+            // ── Add Transaction ───────────────────────────────────────────────
+            composable(AppDestination.AddTransaction.route) {
+                AddTransactionScreen(onBack = { navController.popBackStack() })
+            }
+
+            // ── Review screen (from Dashboard needs-review banner) ────────────
+            composable(AppDestination.Review.route) {
+                ReviewScreen(onBack = { navController.popBackStack() })
+            }
+
+            // ── Settings sub-screens ──────────────────────────────────────────
+            composable(AppDestination.CategoryList.route) {
+                CategoryListScreen(onBack = { navController.popBackStack() })
+            }
+
+            composable(AppDestination.RuleList.route) {
+                RuleListScreen(onBack = { navController.popBackStack() })
+            }
+
+            composable(AppDestination.BudgetList.route) {
+                BudgetListScreen(onBack = { navController.popBackStack() })
+            }
+
+            composable(AppDestination.NotifSources.route) {
+                NotificationSourcesScreen(onBack = { navController.popBackStack() })
+            }
+
+            composable(AppDestination.BackupRestore.route) {
+                BackupRestoreScreen(onBack = { navController.popBackStack() })
+            }
+        }
+    }
+}

@@ -1,0 +1,185 @@
+package com.expensetracker.di
+
+import android.content.Context
+import android.net.Uri
+import androidx.documentfile.provider.DocumentFile
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import com.expensetracker.AppLog
+import com.expensetracker.capture.SmsBackfillWorker
+import com.expensetracker.capture.TransactionIngestionPipeline
+import com.expensetracker.data.db.ExpenseDatabase
+import com.expensetracker.data.importer.CsvImporter
+import com.expensetracker.data.repo.BudgetRepository
+import com.expensetracker.data.repo.CategoryRepository
+import com.expensetracker.data.repo.RuleRepository
+import com.expensetracker.data.repo.TransactionRepository
+import com.expensetracker.data.usecase.LearnCategoryUseCase
+import com.expensetracker.parser.seed.CategorySeed
+import com.expensetracker.parser.seed.RuleSeed
+import com.expensetracker.security.BackupManager
+import com.expensetracker.security.DriveAutoBackupPrefs
+import com.expensetracker.security.DriveAutoBackupWorker
+import com.expensetracker.sms.ExpenseCategorizer
+
+/**
+ * Manual dependency injection container (§4 — no Hilt/Dagger).
+ *
+ * Created once in [com.expensetracker.ExpenseApp.onCreate] and accessed
+ * from ViewModels via the Application reference.
+ *
+ * Object graph (Step 5 additions marked with ★):
+ *   ExpenseDatabase
+ *     ├── TransactionRepository
+ *     ├── CategoryRepository
+ *     ├── RuleRepository
+ *     ├── BudgetRepository
+ *     ★── TransactionIngestionPipeline (parse → rule engine → insert)
+ *     └── LearnCategoryUseCase         (review-screen learning loop)
+ */
+class AppContainer(private val context: Context) {
+
+    private val db = ExpenseDatabase.getInstance(context)
+
+    // ── Repositories ─────────────────────────────────────────────────────────
+    val transactionRepository = TransactionRepository(db.transactionDao())
+    val categoryRepository    = CategoryRepository(db.categoryDao())
+    val ruleRepository        = RuleRepository(db.categoryRuleDao())
+    val budgetRepository      = BudgetRepository(db.budgetDao())
+
+    // ── Use-cases / pipelines (Step 5) ───────────────────────────────────────
+    /** 3-stage offline categorizer (dict + ML + body patterns). */
+    val expenseCategorizer = ExpenseCategorizer(context, categoryRepository)
+
+    /** Full ingest pipeline used by SmsReceiver, NotificationListener, Backfill. */
+    val ingestionPipeline = TransactionIngestionPipeline(
+        transactionRepository,
+        ruleRepository,
+        expenseCategorizer
+    )
+
+    /** Learning-loop use case called from the review screen ViewModel (Step 6). */
+    val learnCategoryUseCase = LearnCategoryUseCase(
+        transactionRepository,
+        ruleRepository
+    )
+
+    /** CSV import: match + merge with existing SMS transactions, or insert as MANUAL. */
+    val csvImporter = CsvImporter(context, transactionRepository, categoryRepository)
+
+    /** Encrypted backup / restore (Step 7). */
+    val backupManager = BackupManager(
+        context        = context,
+        txRepo         = transactionRepository,
+        catRepo        = categoryRepository,
+        ruleRepo       = ruleRepository,
+        budgetRepo     = budgetRepository
+    )
+
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /**
+     * Seeds categories + rules on first launch, then schedules the one-time
+     * SMS backfill. Both operations are idempotent — safe to call every start.
+     *
+     * Must be called from a coroutine (Dispatchers.IO recommended).
+     */
+    suspend fun seedIfEmpty() {
+        if (categoryRepository.count() > 0) {
+            seedMissingCategories()
+            scheduleBackfill()
+            return
+        }
+
+        // DB is empty (fresh install / after wipe).
+        // Auto-restore from Drive backup if one was previously configured.
+        if (tryAutoRestoreFromDrive()) {
+            AppLog.d(TAG, "Auto-restored from Drive backup — skipping default seed")
+            seedMissingCategories()          // patch any newly-added system categories
+            expenseCategorizer.invalidateCategoryCache()
+            scheduleBackfill()
+            return
+        }
+
+        AppLog.d(TAG, "First launch — seeding categories and rules")
+        val categoryIdMap = categoryRepository.seed(CategorySeed.categories)
+        val rules = RuleSeed.buildRules(categoryIdMap)
+        ruleRepository.seed(rules)
+        AppLog.d(TAG, "Seeded ${categoryIdMap.size} categories, ${rules.size} rules")
+
+        scheduleBackfill()
+    }
+
+    /**
+     * Looks for [DriveAutoBackupWorker.BACKUP_FILENAME] in the configured SAF folder.
+     * If found, parses the JSON and inserts all data into the empty DB.
+     * Returns true if any data was successfully restored.
+     */
+    private suspend fun tryAutoRestoreFromDrive(): Boolean {
+        val folderUriStr = DriveAutoBackupPrefs.getFolderUri(context) ?: return false
+        return try {
+            val folder = DocumentFile.fromTreeUri(context, Uri.parse(folderUriStr)) ?: return false
+            val file   = folder.findFile(DriveAutoBackupWorker.BACKUP_FILENAME) ?: run {
+                AppLog.d(TAG, "No Drive backup file found — proceeding with default seed")
+                return false
+            }
+            val json = context.contentResolver.openInputStream(file.uri)
+                ?.use { it.bufferedReader().readText() }
+                ?: return false
+
+            val count = backupManager.restoreFromJson(json)
+            AppLog.d(TAG, "Auto-restore complete: $count transactions imported")
+            true   // even 0 transactions is OK — categories + settings may have been restored
+        } catch (e: Exception) {
+            AppLog.e(TAG, "Auto-restore failed — using default seed: ${e.message}")
+            false
+        }
+    }
+
+    /**
+     * Inserts any categories in [CategorySeed.extraCategories] that are not
+     * already present by name. Safe to call on every launch — no-ops if already seeded.
+     */
+    private suspend fun seedMissingCategories() {
+        val existing = categoryRepository.getAllSync().map { it.name }.toSet()
+        val missing  = CategorySeed.extraCategories.filter { it.name !in existing }
+        if (missing.isEmpty()) return
+        categoryRepository.seed(missing)
+        AppLog.d(TAG, "Seeded ${missing.size} missing categories: ${missing.map { it.name }}")
+        expenseCategorizer.invalidateCategoryCache()
+    }
+
+    /**
+     * Enqueues the one-time SMS backfill worker.
+     * [ExistingWorkPolicy.KEEP] prevents duplicate enqueueing on every app start.
+     */
+    fun scheduleBackfill() {
+        WorkManager.getInstance(context)
+            .enqueueUniqueWork(
+                SmsBackfillWorker.WORK_NAME,
+                ExistingWorkPolicy.KEEP,
+                OneTimeWorkRequestBuilder<SmsBackfillWorker>().build()
+            )
+        AppLog.d(TAG, "Backfill worker enqueued (KEEP policy)")
+    }
+
+    /**
+     * Forces the SMS backfill to re-run even if it already ran once.
+     * Used after the user grants READ_SMS permission post-onboarding.
+     * [ExistingWorkPolicy.REPLACE] cancels any pending/running instance first.
+     */
+    fun forceScheduleBackfill() {
+        WorkManager.getInstance(context)
+            .enqueueUniqueWork(
+                SmsBackfillWorker.WORK_NAME,
+                ExistingWorkPolicy.REPLACE,
+                OneTimeWorkRequestBuilder<SmsBackfillWorker>().build()
+            )
+        AppLog.d(TAG, "Backfill worker enqueued (REPLACE policy)")
+    }
+
+    private companion object {
+        const val TAG = "AppContainer"
+    }
+}

@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Adaptive icon foreground layer — 108 × 108 dp canvas.
+    Safe zone: 72 × 72 dp centered (18 dp margins all sides).
+
+    Design: stylised ₹ (Rupee) symbol in crisp white strokes,
+    with a rising sparkline arc at the bottom-right to signal
+    "expense tracking / financial growth".
+
+    ₹ symbol anatomy (centered ~x:37–77, y:25–78):
+      · Left vertical bar
+      · Top horizontal bar
+      · Middle horizontal bar
+      · Right curved bump (like the bowl of the letter P)
+      · Diagonal from mid-bar to lower-right (₹ distinguishing stroke)
+
+    Sparkline (bottom-right of safe zone):
+      · Subtle upward polyline to reinforce "analytics" feel
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- ── Soft glow circle behind the ₹ symbol ─────────────────────────── -->
+    <path
+        android:fillColor="#1AFFFFFF"
+        android:pathData="M54,18 A36,36 0 0 1 90,54 A36,36 0 0 1 54,90 A36,36 0 0 1 18,54 A36,36 0 0 1 54,18 Z" />
+
+    <!-- ── ₹ symbol — 6 dp white strokes, round caps ─────────────────────── -->
+
+    <!-- Left vertical bar (full height of symbol) -->
+    <path
+        android:pathData="M40,27 L40,78"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="6"
+        android:strokeLineCap="round" />
+
+    <!-- Top horizontal bar -->
+    <path
+        android:pathData="M40,32 L70,32"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="6"
+        android:strokeLineCap="round" />
+
+    <!-- Middle horizontal bar -->
+    <path
+        android:pathData="M40,50 L70,50"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="6"
+        android:strokeLineCap="round" />
+
+    <!-- Right curved bump: arc from top-bar end, curving right and back to mid-bar end -->
+    <path
+        android:pathData="M70,32 Q82,32 82,41 Q82,50 70,50"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+
+    <!-- Diagonal (₹ lower stroke) -->
+    <path
+        android:pathData="M40,50 L74,78"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="6"
+        android:strokeLineCap="round" />
+
+    <!-- ── Sparkline (bottom area, 60 % opacity) ──────────────────────────── -->
+    <path
+        android:pathData="M27,88 L36,82 L47,85 L58,76 L69,70 L78,62"
+        android:strokeColor="#99FFFFFF"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+
+    <!-- Arrow head at sparkline tip -->
+    <path
+        android:pathData="M73,60 L78,62 L76,68"
+        android:strokeColor="#99FFFFFF"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+
+</vector>

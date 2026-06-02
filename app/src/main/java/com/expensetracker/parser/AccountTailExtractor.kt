@@ -1,0 +1,24 @@
+package com.expensetracker.parser
+
+/**
+ * Extracts the last 4 digits of the card / account number from SMS text.
+ *
+ * Matches patterns like:
+ *   A/C **4321, a/c XX4321, Acct XX4567, account XXXXXX1234,
+ *   card ending 4321, card **4321
+ *
+ * No Android imports — pure JVM, unit-testable.
+ */
+object AccountTailExtractor {
+
+    /**
+     * After an account/card keyword, allow 0–8 characters of masking
+     * (stars, X, spaces, slashes) before the last 4 digits.
+     */
+    private val TAIL_REGEX = Regex(
+        """(?i)(?:A/C|a\/c|acct|account|card)[\s*X_#-]{0,8}?(\d{4})\b"""
+    )
+
+    fun extract(body: String): String? =
+        TAIL_REGEX.find(body)?.groupValues?.get(1)
+}

@@ -1,0 +1,61 @@
+# ===== Personal / sensitive data — never commit =====
+classified_sms.json
+classified_sms*.json
+files/sms_training_data.xlsx
+files/training_data.csv
+files/model.pkl
+files/model.json
+files/*.pkl
+files/*.xlsx
+files/raw_sms*
+files/*.db
+*.db
+
+# Keep training/inference CODE (sms_parser.py, train_classifier.py, export_model.py,
+# generate_data.py, merchant_dictionary.csv, files/README.md) — only the personal
+# data and trained model are excluded.
+
+# ===== Android build / IDE =====
+*.iml
+.gradle/
+local.properties
+/.idea/caches/
+/.idea/libraries/
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.DS_Store
+/build/
+/captures/
+.externalNativeBuild/
+.cxx/
+gradle/wrapper/gradle-wrapper.jar
+gradlew
+gradlew.bat
+
+# Generic build artifacts under any module
+**/build/
+**/.cxx/
+
+# ===== Schemas / generated =====
+schemas/
+
+# ===== Files-zip duplicates (cleanup leftovers) =====
+files.zip
+files (1).zip
+files (1)/
+
+# ===== Secrets =====
+*.keystore
+*.jks
+google-services.json
+.env
+.env.*
+!.env.example
+
+# ===== OS =====
+Thumbs.db
+
+# Stale Finder-duplicate of DashboardScreen.kt (excluded — breaks compilation)
+DashboardScreen 2.kt

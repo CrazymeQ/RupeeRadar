@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Project-level lint configuration.
+
+    Philosophy: keep the signal-to-noise ratio high.
+     - Errors stay as errors (build fails).
+     - Warnings that are conscious architectural decisions are suppressed here
+       with a comment explaining why, rather than scattered @SuppressLint
+       annotations throughout the codebase.
+     - Checks that are not relevant to a fully-offline, single-user app are
+       demoted to informational.
+-->
+<lint>
+
+    <!-- ── Intentional string literalisation ──────────────────────────────────
+         The app is English-only and personal-use. Hardcoded strings are a
+         conscious choice — not a localisation gap.                            -->
+    <issue id="HardcodedText" severity="ignore" />
+
+    <!-- ── SMS ContentResolver ───────────────────────────────────────────────
+         SmsBackfill.run() checks READ_SMS via ContextCompat before querying.
+         Lint cannot see the runtime guard so it warns — suppress it.          -->
+    <issue id="MissingPermission" severity="ignore" />
+
+    <!-- ── content://sms URI ─────────────────────────────────────────────────
+         READ_SMS covers content://sms/inbox. The <queries> block in the
+         manifest is for package visibility, not content provider access.      -->
+    <issue id="QueryPermissionsNeeded" severity="ignore" />
+
+    <!-- ── Notification listener settings Intent ─────────────────────────────
+         Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS is a documented system
+         action — there is no ambiguity about which activity will handle it.   -->
+    <issue id="UnsafeImplicitIntentLaunch" severity="ignore" />
+
+    <!-- ── MPAndroidChart ────────────────────────────────────────────────────
+         The chart library uses a non-standard package structure that can
+         confuse the NewApi check on some AGP versions.                        -->
+    <issue id="NewApi">
+        <ignore path="**/AnalyticsScreen.kt" />
+    </issue>
+
+    <!-- ── EncryptedSharedPreferences alpha ──────────────────────────────────
+         security-crypto:1.1.0-alpha06 is the latest stable alpha; the
+         ObsoleteSdkInt and deprecation warnings on older-style init code are
+         known and tracked upstream.                                            -->
+    <issue id="ObsoleteSdkInt" severity="informational" />
+
+    <!-- ── Compose tooling preview ───────────────────────────────────────────
+         Preview composables appear unused to lint — they are only shown in
+         Android Studio's design surface.                                       -->
+    <issue id="UnusedResources" severity="warning" />
+
+    <!-- ── Internal Compose compiler warnings ────────────────────────────────
+         Some @Stable/@Immutable inference warnings from the Compose compiler
+         are surfaced as lint issues. They are stable-in-practice for our
+         simple data-class state holders.                                       -->
+    <issue id="ComposeUnstableCollections" severity="informational" />
+
+    <!-- ── Biometric ─────────────────────────────────────────────────────────
+         USE_BIOMETRIC is the correct permission for BiometricPrompt; the older
+         USE_FINGERPRINT is deprecated. Lint may warn about the coarse-vs-fine
+         distinction — intentionally using the new API.                        -->
+    <issue id="InlinedApi" severity="informational" />
+
+</lint>

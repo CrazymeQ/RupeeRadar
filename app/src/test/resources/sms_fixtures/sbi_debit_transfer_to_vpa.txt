@@ -1,0 +1,10 @@
+id: sbi_debit_transfer_to_vpa
+sender: VM-SBIUPI
+source: SMS
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 85000
+merchant_contains: uber
+account_tail: 1234
+---
+Dear SBI user, A/c XXXXXX1234 Debited Rs 850.00 on 15 Nov 23 by transfer to VPA uber@ybl Avbl Bal INR 8,500.00

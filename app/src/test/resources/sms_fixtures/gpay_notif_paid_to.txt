@@ -1,0 +1,9 @@
+id: gpay_notif_paid_to
+sender: com.google.android.apps.nbu.paisa.user
+source: NOTIFICATION
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 15000
+merchant_contains: Swiggy
+---
+You paid Rs.150.00 to Swiggy via Google Pay

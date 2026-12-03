@@ -1,0 +1,6 @@
+id: reject_otp_login
+sender: JD-HDFCBK
+source: SMS
+expect: REJECTED
+---
+123456 is your OTP to login to HDFC Bank app. Valid for 30 mins. Do not share with anyone.

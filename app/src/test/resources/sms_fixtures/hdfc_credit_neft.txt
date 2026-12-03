@@ -1,0 +1,9 @@
+id: hdfc_credit_neft
+sender: JD-HDFCBK
+source: SMS
+expect: SUCCESS
+direction: CREDIT
+amount_paise: 5000000
+account_tail: 4321
+---
+Rs.50,000.00 credited to HDFC Bank A/c XX4321 on 15-Nov-23 by NEFT from COMPANY INC. Ref:123456

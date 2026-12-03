@@ -1,0 +1,9 @@
+id: mandate_executed_autodebit
+sender: JD-ICICIB
+source: SMS
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 100000
+account_tail: 4321
+---
+Your mandate executed: INR 1,000.00 auto-debited from Acct XX4321 towards Groww for Mandate Created on 05-Dec-23

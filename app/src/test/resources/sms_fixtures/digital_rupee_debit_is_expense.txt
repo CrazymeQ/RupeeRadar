@@ -1,0 +1,8 @@
+id: digital_rupee_debit_is_expense
+sender: JD-HDFCBK
+source: SMS
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 8000
+---
+Rs.80.00 debited from your Digital Rupees wallet on 15-11-23. Credited to HUNGERBOX. Ref 123456

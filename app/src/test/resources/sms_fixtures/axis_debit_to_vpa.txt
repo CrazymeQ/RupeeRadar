@@ -1,0 +1,10 @@
+id: axis_debit_to_vpa
+sender: JD-AXISBK
+source: SMS
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 150000
+merchant_contains: rapido
+account_tail: 4567
+---
+Rs.1,500.00 debited from Axis Bank Acct XX4567 to VPA rapido@apl on 15-11-23. UPI Ref:123456789012

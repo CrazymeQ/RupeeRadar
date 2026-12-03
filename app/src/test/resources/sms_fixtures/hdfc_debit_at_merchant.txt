@@ -1,0 +1,10 @@
+id: hdfc_debit_at_merchant
+sender: JD-HDFCBK
+source: SMS
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 50000
+merchant_contains: Swiggy
+account_tail: 4321
+---
+Rs.500.00 debited from a/c **4321 on 15-11-23 at Swiggy. Avl Bal:Rs.12345.67 -HDFC Bank

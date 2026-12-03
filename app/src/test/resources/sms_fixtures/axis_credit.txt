@@ -1,0 +1,9 @@
+id: axis_credit
+sender: JD-AXISBK
+source: SMS
+expect: SUCCESS
+direction: CREDIT
+amount_paise: 7500000
+account_tail: 4567
+---
+Your Axis Bank A/c XX4567 is credited with Rs.75,000.00 on 15-Nov-23. Txn Ref:123456789

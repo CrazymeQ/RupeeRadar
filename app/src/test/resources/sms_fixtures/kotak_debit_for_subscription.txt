@@ -1,0 +1,10 @@
+id: kotak_debit_for_subscription
+sender: JD-KOTAKB
+source: SMS
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 39900
+merchant_contains: Spotify
+account_tail: 4321
+---
+KMB: INR 399 debited from a/c XX4321 for Spotify India on 15/11/23. Avl Bal: INR 8,000

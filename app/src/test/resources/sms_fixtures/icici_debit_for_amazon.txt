@@ -1,0 +1,10 @@
+id: icici_debit_for_amazon
+sender: JD-ICICIB
+source: SMS
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 89900
+merchant_contains: Amazon
+account_tail: 4321
+---
+Dear Customer, INR 899.00 has been debited from your ICICI Bank Account XX4321 for Amazon.in on 14/11/2023. Avbl Bal:INR 12,000.00

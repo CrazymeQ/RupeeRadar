@@ -1,0 +1,6 @@
+id: reject_statement_summary
+sender: JD-HDFCBK
+source: SMS
+expect: REJECTED
+---
+Your statement for HDFC Bank Credit Card XX4321 is ready. Total due Rs.12,345.00, due by 20-Nov-23.

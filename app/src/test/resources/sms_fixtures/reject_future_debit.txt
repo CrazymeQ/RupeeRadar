@@ -1,0 +1,6 @@
+id: reject_future_debit
+sender: JD-ICICIB
+source: SMS
+expect: REJECTED
+---
+Your A/c XX4321 will be debited with Rs.1,000.00 on 07-May-24 towards SIP mandate.

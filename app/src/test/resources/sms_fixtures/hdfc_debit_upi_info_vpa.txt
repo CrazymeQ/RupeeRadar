@@ -1,0 +1,10 @@
+id: hdfc_debit_upi_info_vpa
+sender: JD-HDFCBK
+source: SMS
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 120000
+merchant_contains: zomato
+account_tail: 1234
+---
+INR 1,200.00 debited fr. A/c XX1234 on 14-Nov-23 thru UPI. Info: zomato@ybl Ref No 123456789012

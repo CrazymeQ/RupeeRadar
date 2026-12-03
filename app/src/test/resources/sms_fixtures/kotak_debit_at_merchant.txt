@@ -1,0 +1,10 @@
+id: kotak_debit_at_merchant
+sender: JD-KOTAKB
+source: SMS
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 25000
+merchant_contains: bookmyshow
+account_tail: 4321
+---
+Kotak Bank: Rs.250 debited from account XX4321 at bookmyshow on 14 Nov 2023. Avbl Bal: Rs.15,000

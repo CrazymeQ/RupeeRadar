@@ -1,0 +1,6 @@
+id: reject_promo_use_code
+sender: AD-SWIGGY
+source: SMS
+expect: REJECTED
+---
+Get Rs.500 off on your next Swiggy order. Use code SAVE500. Offer valid till 30-Nov-23.

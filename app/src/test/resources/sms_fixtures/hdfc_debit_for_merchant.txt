@@ -1,0 +1,10 @@
+id: hdfc_debit_for_merchant
+sender: JD-HDFCBK
+source: SMS
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 599900
+merchant_contains: Flipkart
+account_tail: 4321
+---
+Rs 5,999.00 debited from HDFC Bank A/c XX4321 for Flipkart on 15-Nov-2023. UPI ref 123456789

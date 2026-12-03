@@ -1,0 +1,9 @@
+id: hdfc_credit_salary_info
+sender: JD-HDFCBK
+source: SMS
+expect: SUCCESS
+direction: CREDIT
+amount_paise: 5000000
+account_tail: 4321
+---
+Your A/c XX4321 is credited with Rs.50000.00 on 15-Nov-23. Info:SALARY NOVEMBER Avl Bal:Rs.62345.00

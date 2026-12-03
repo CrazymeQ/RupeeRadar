@@ -1,0 +1,6 @@
+id: reject_no_currency_token
+sender: JD-HDFCBK
+source: SMS
+expect: REJECTED
+---
+Transaction 5000 processed. Reference number 123456789.

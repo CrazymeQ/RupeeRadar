@@ -1,0 +1,9 @@
+id: sbi_credit_salary
+sender: VM-SBIINB
+source: SMS
+expect: SUCCESS
+direction: CREDIT
+amount_paise: 4500000
+account_tail: 1234
+---
+Dear Customer, Salary credit of Rs.45,000.00 in SBI a/c XX1234 on 01 Dec 23. Balance:Rs.47,500.00

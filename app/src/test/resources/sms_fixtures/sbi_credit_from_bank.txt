@@ -1,0 +1,9 @@
+id: sbi_credit_from_bank
+sender: VM-SBIINB
+source: SMS
+expect: SUCCESS
+direction: CREDIT
+amount_paise: 5000000
+account_tail: 4321
+---
+SBI: Your a/c XXXX4321 credited by Rs.50,000.00 from HDFC BANK on 14-11-23. If not done call 18001234567

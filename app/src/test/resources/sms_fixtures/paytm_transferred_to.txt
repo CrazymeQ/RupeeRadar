@@ -1,0 +1,9 @@
+id: paytm_transferred_to
+sender: net.one97.paytm
+source: NOTIFICATION
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 10000
+merchant_contains: Rapido
+---
+Rs.100 transferred to Rapido via Paytm UPI on 15-11-23. UPI Ref:123456789012

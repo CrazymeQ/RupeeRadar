@@ -1,0 +1,10 @@
+id: axis_debit_at_store
+sender: JD-AXISBK
+source: SMS
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 500000
+merchant_contains: Reliance
+account_tail: 4567
+---
+Axis Bank: Rs.5,000.00 has been debited from your a/c XX4567 at Reliance Digital on 15-Nov-23

@@ -1,0 +1,6 @@
+id: reject_no_amount
+sender: JD-HDFCBK
+source: SMS
+expect: REJECTED
+---
+Your HDFC Bank account has been successfully linked to PhonePe.

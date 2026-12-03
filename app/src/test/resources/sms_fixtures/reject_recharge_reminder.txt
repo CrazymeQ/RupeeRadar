@@ -1,0 +1,6 @@
+id: reject_recharge_reminder
+sender: VK-JIOINF
+source: SMS
+expect: REJECTED
+---
+Your Jio prepaid plan will expire on 20-Nov-23. Recharge now with Rs.299 to continue enjoying services.

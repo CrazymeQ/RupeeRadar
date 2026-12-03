@@ -1,0 +1,10 @@
+id: credit_card_charged
+sender: JD-HDFCBK
+source: SMS
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 599900
+merchant_contains: Flipkart
+account_tail: 4321
+---
+Your credit card XX4321 has been charged Rs.5,999 for Flipkart purchase on 14-Nov-23

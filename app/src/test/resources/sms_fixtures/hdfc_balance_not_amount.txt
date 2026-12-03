@@ -1,0 +1,10 @@
+id: hdfc_balance_not_amount
+sender: JD-HDFCBK
+source: SMS
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 20000
+merchant_contains: Netflix
+account_tail: 4321
+---
+Rs.200.00 debited from a/c **4321 at Netflix. Avl Bal:Rs.12345.00

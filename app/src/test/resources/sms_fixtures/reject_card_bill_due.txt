@@ -1,0 +1,6 @@
+id: reject_card_bill_due
+sender: JD-HDFCBK
+source: SMS
+expect: REJECTED
+---
+Your HDFC Bank Credit Card XX4321 bill of Rs.12,345.00 is due on 20-Nov-23. Minimum amount due Rs.620.00.

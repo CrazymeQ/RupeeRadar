@@ -1,0 +1,6 @@
+id: reject_promo_won_cashback
+sender: AD-PROMOS
+source: SMS
+expect: REJECTED
+---
+Congratulations! You have won Rs.10,000 cashback. Click here to claim your reward now.

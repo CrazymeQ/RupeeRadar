@@ -1,0 +1,9 @@
+id: debit_no_merchant
+sender: JD-HDFCBK
+source: SMS
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 500000
+account_tail: 4321
+---
+INR 5000.00 debited from your account XX4321 on 15-11-23. UPI Ref:123456789012

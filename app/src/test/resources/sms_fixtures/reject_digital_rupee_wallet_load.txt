@@ -1,0 +1,6 @@
+id: reject_digital_rupee_wallet_load
+sender: JD-HDFCBK
+source: SMS
+expect: REJECTED
+---
+Rs.500.00 loaded to your Digital Rupee wallet from A/c XX4321. Credited on 15-11-23.

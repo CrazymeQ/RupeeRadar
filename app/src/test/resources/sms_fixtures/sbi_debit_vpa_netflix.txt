@@ -1,0 +1,11 @@
+id: sbi_debit_vpa_netflix
+sender: VM-SBIUPI
+source: SMS
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 150000
+merchant_contains: netflix
+account_tail: 1234
+known_gap: AccountTailExtractor misses "A/c No. XXXX1234" (the "No." breaks the regex)
+---
+Your A/c No. XXXX1234 has been debited with INR 1,500.00 on 14-11-23 & VPA netflix@icici is credited. Ref no 123456

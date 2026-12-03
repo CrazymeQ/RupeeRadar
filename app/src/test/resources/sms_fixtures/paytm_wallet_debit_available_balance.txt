@@ -1,0 +1,9 @@
+id: paytm_wallet_debit_available_balance
+sender: net.one97.paytm
+source: NOTIFICATION
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 45000
+merchant_contains: Ola
+---
+Paytm: Rs.450 debited from wallet to OlaCabs on 15 Nov 2023. Available Balance: Rs.2,000

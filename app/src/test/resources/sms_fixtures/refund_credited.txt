@@ -1,0 +1,9 @@
+id: refund_credited
+sender: JD-HDFCBK
+source: SMS
+expect: SUCCESS
+direction: CREDIT
+amount_paise: 20000
+account_tail: 4321
+---
+Rs.200 refund credited to your a/c XX4321 from Swiggy on 15-11-23

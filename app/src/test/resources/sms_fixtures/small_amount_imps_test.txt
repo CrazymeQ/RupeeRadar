@@ -1,0 +1,9 @@
+id: small_amount_imps_test
+sender: JD-HDFCBK
+source: SMS
+expect: SUCCESS
+direction: CREDIT
+amount_paise: 1
+account_tail: 4321
+---
+INR 0.01 credited for IMPS test from Bank to your a/c XX4321 on 14-Nov-23

@@ -1,0 +1,9 @@
+id: rupee_symbol_lakh_grouping
+sender: JD-HDFCBK
+source: SMS
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 12345678
+account_tail: 1234
+---
+₹1,23,456.78 debited from your account XX1234 for EMI to HDFC Home Loans on 15-Nov-23

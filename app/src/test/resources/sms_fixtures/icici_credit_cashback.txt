@@ -1,0 +1,9 @@
+id: icici_credit_cashback
+sender: JD-ICICIB
+source: SMS
+expect: SUCCESS
+direction: CREDIT
+amount_paise: 120000
+account_tail: 4321
+---
+ICICI Bank: INR 1,200.00 credited to Acct XX4321 on 15-Nov-23. Info: Cashback from Flipkart. Avbl Bal:INR 13,200.00

@@ -1,0 +1,10 @@
+id: icici_debit_semicolon_merchant
+sender: JD-ICICIB
+source: SMS
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 39900
+merchant_contains: Netflix
+account_tail: 4321
+---
+ICICI Bank Acct XX4321 debited with INR 399.00 on 15-Nov-23; Netflix India is the merchant.Avbl Bal INR 8500.00

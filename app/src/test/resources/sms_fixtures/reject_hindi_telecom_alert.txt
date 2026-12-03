@@ -1,0 +1,6 @@
+id: reject_hindi_telecom_alert
+sender: VK-AIRTEL
+source: SMS
+expect: REJECTED
+---
+प्रिय ग्राहक, आपका Rs.199 का प्लान कल समाप्त हो रहा है।

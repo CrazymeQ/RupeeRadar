@@ -1,0 +1,9 @@
+id: phonepe_notif_paid_to
+sender: com.phonepe.app
+source: NOTIFICATION
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 22000
+merchant_contains: Zomato
+---
+PhonePe: Rs.220.00 paid to Zomato on 15-Nov-23 from XXXX1234. Ref:123456

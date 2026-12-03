@@ -1,0 +1,10 @@
+id: phonepe_payment_done_via
+sender: com.phonepe.app
+source: NOTIFICATION
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 120000
+merchant_contains: Amazon
+account_tail: 4321
+---
+Payment of Rs.1,200 done via PhonePe to Amazon from account XXXX4321 on 14-11-23

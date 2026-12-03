@@ -1,0 +1,10 @@
+id: sbi_debit_vpa_credited
+sender: VM-SBIUPI
+source: SMS
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 250000
+merchant_contains: rapido
+account_tail: 4321
+---
+SBI: Your a/c XXXX4321 is debited by Rs.2,500.00 on 14/11/2023 and VPA rapido@axl credited. UPI Ref:123456789012

@@ -1,0 +1,8 @@
+id: p4_netflix_autopay_not_sip
+sender: AX-ICICIT-S
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 64900
+kind: -
+---
+Rs 649.00 debited from ICICI Bank Savings Account XX701 on 05-Jul-26 towards NETFLIX for Mandate Created AutoPay Retrieval Ref No.401234567893

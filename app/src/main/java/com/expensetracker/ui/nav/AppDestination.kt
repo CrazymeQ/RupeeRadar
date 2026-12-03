@@ -33,6 +33,7 @@ sealed class AppDestination(val route: String) {
     object NotifSources  : AppDestination("settings/notifications")
     object BackupRestore : AppDestination("settings/backup")
     object Cards         : AppDestination("settings/cards")
+    object Recurring     : AppDestination("settings/recurring")
     object CardStatement : AppDestination("settings/cards/{accountId}") {
         fun route(accountId: Long) = "settings/cards/$accountId"
     }

@@ -21,7 +21,14 @@ object Migrations {
         }
     }
 
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+    /** v3 → v4: recurring kind / months_remaining / last_reminded_for / created_at. See [MigrationSql3To4]. */
+    val MIGRATION_3_4 = object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            MigrationSql3To4.STATEMENTS.forEach { db.execSQL(it) }
+        }
+    }
+
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
 
     private fun backfillAccounts(db: SupportSQLiteDatabase) {
         val rows = mutableListOf<MigrationSql1To2.TxnAccountRow>()

@@ -66,7 +66,8 @@ class BackupManager(
     private val accountRepo: AccountRepository,
     private val merchantRepo: MerchantRepository,
     private val merchantSetup: MerchantSetup,
-    private val ignoredMessageDao: com.expensetracker.data.db.IgnoredMessageDao
+    private val ignoredMessageDao: com.expensetracker.data.db.IgnoredMessageDao,
+    private val recurringDao: com.expensetracker.data.db.RecurringDao
 ) {
 
     companion object {
@@ -82,8 +83,9 @@ class BackupManager(
          * 3 — paise amounts + v2 transaction fields + accounts (2 = rupees, still restorable)
          * 4 — `merchant_rules` replaces `rules`; old `rules` are converted on restore
          * 5 — `ignored_messages`: deleted messages stay deleted after restore + re-scan
+         * 6 — `recurring` items (incl. dismissed ones, so they are not re-suggested)
          */
-        private const val VERSION   = 5
+        private const val VERSION   = 6
     }
 
     sealed class BackupResult {
@@ -195,6 +197,7 @@ class BackupManager(
             put("accounts",     JSONArray().apply { accounts.forEach { put(accountToJson(it)) } })
             put("settings",     buildSettings())
             put("ignored_messages", JSONArray().apply { ignoredMessageDao.getAll().forEach { put(it.messageHash) } })
+            put("recurring",    JSONArray().apply { recurringDao.getAll().forEach { put(recurringToJson(it)) } })
         }.toString()
     }
 
@@ -231,6 +234,13 @@ class BackupManager(
             val now = System.currentTimeMillis()
             runCatching { ignoredMessageDao.insertAll((0 until arr.length()).map {
                 com.expensetracker.data.db.IgnoredMessageEntity(arr.getString(it), now) }) }
+        }
+
+        // Recurring (v6) — before transactions, keeping ids so recurring_id stays valid
+        root.optJSONArray("recurring")?.let { arr ->
+            val items = (0 until arr.length()).mapNotNull { runCatching { jsonToRecurring(arr.getJSONObject(it)) }.getOrNull() }
+            val have = recurringDao.getAll().map { it.id }.toSet()
+            runCatching { recurringDao.insertAll(items.filter { it.id !in have }) }
         }
 
         // ── Settings (optional — added in v2) ─────────────────────────────────
@@ -356,6 +366,24 @@ class BackupManager(
         creditLimitPaise      = o.optLongOrNull("credit_limit_paise"),
         lastKnownBalancePaise = o.optLongOrNull("last_known_balance_paise"),
         balanceAsOf           = o.optLongOrNull("balance_as_of")
+    )
+
+    private fun recurringToJson(r: com.expensetracker.data.db.RecurringEntity) = JSONObject().apply {
+        put("id", r.id); put("merchant_key", r.merchantKey); put("label", r.label)
+        put("expected_paise", r.expectedPaise); put("tolerance_pct", r.tolerancePct); put("day_of_month", r.dayOfMonth)
+        put("account_id", r.accountId ?: JSONObject.NULL); put("status", r.status.name); put("kind", r.kind.name)
+        put("months_remaining", r.monthsRemaining ?: JSONObject.NULL); put("created_at", r.createdAt)
+    }
+
+    private fun jsonToRecurring(o: JSONObject) = com.expensetracker.data.db.RecurringEntity(
+        id = o.getLong("id"), merchantKey = o.getString("merchant_key"), label = o.getString("label"),
+        expectedPaise = o.getLong("expected_paise"), tolerancePct = o.optInt("tolerance_pct", 10),
+        dayOfMonth = o.getInt("day_of_month"), accountId = o.optLongOrNull("account_id"),
+        status = com.expensetracker.data.db.RecurringStatus.valueOf(o.getString("status")),
+        kind = runCatching { com.expensetracker.data.db.RecurringKind.valueOf(o.getString("kind")) }
+            .getOrDefault(com.expensetracker.data.db.RecurringKind.OTHER),
+        monthsRemaining = if (o.isNull("months_remaining")) null else o.optInt("months_remaining"),
+        createdAt = o.optLong("created_at", 0)
     )
 
     private fun JSONObject.optStringOrNull(key: String): String? =

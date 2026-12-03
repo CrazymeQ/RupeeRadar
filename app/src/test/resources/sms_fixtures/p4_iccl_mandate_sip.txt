@@ -1,0 +1,8 @@
+id: p4_iccl_mandate_sip
+sender: AX-ICICIT-S
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 200000
+kind: INVESTMENT
+---
+Rs 2000.00 debited from ICICI Bank Savings Account XX701 on 26-Jun-26 towards ICCL Mutual Fun for Mandate Created  AutoPay Retrieval Ref No.401234567891

@@ -159,3 +159,11 @@ back to plain prefs), `AppLockPrefs`, `BiometricHelper`. Manifest has no INTERNE
 - **Deleted stays deleted**: `TransactionEditor.delete` writes `ignored_messages` (sha256 of source|sender|body); restore removes it; backup v5 carries it.
 - **Cards**: `CardRepository` (settings, statements; fills billing/due day from the first statement), `BillingCycle` (statement day inclusive; short months clamp), `CardSummary` (bank-view ledger: posted card debits − card credits; payments = CC_BILL_PAYMENT credits until the next cycle end; bank total = statement SMS within ±5 d of cycle end), `StatementPdf` (`PdfDocument`), `ShareFile`. The card ledger is the bank's view of the account, NOT a spend total — spend still comes only from `spend_view`.
 
+## 7. After Phase 4 (recurring + reminders — schema v4)
+
+- **Pure** (`data/recurring/`): `RecurringDetector`, `RecurringSchedule` (paid/due computed on read — never written into transactions), `TrendReminders`, `SipReclassify`, `RecurringDraft`, `MonthMath`.
+- **Android**: `RecurringService` (prefs `recurring`: `upgrade_version`, `detected_at`, `detector_version`, `reminders_enabled`, `trend_sent`, `sent_card:<id>`), `RecurringWorker` (daily periodic, KEEP), `ReminderNotifier` (channel `payment_reminders`, no exact alarms). Startup: `linker.runHistoryOnce()` → `recurringService.upgradeOnce()` → `detectIfDue()` → schedule worker.
+- **Statuses**: DETECTED = suggestion (refreshed each detection run; stale ones dropped), CONFIRMED = tracked, DISMISSED = never suggest (also "Stop tracking"). Bump `DETECTOR_VERSION` when detector rules change.
+- **Exception on record**: `SipReclassify` changes `type` on user-edited rows once (user-approved 2026-12-03). Everything else still skips `isUserEdited`.
+- Commitments are not spend totals; spend still comes only from `spend_view`.
+

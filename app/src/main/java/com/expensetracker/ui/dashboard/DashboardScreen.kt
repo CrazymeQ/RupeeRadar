@@ -39,7 +39,9 @@ import java.util.Calendar
 fun DashboardScreen(
     onReviewClick: () -> Unit,
     onTransactionClick: (Long) -> Unit,
-    vm: DashboardViewModel = viewModel()
+    onRecurringClick: () -> Unit,
+    vm: DashboardViewModel = viewModel(),
+    recurringVm: com.expensetracker.ui.recurring.RecurringViewModel = viewModel()
 ) {
     val state   by vm.uiState.collectAsState()
     val catById  = state.categories.associateBy { it.id }
@@ -209,6 +211,13 @@ fun DashboardScreen(
         if (state.tabMode == TabMode.EXPENSE && state.reviewCount > 0) {
             item(key = "review_banner") {
                 ReviewBanner(count = state.reviewCount, onClick = onReviewClick)
+            }
+        }
+
+        // ── Monthly commitments (Phase 4) ─────────────────────────────────────
+        if (state.tabMode == TabMode.EXPENSE) {
+            item(key = "commitments") {
+                com.expensetracker.ui.recurring.CommitmentsSection(recurringVm, onSeeAll = onRecurringClick)
             }
         }
 

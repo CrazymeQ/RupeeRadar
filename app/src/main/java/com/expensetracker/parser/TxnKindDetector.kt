@@ -55,6 +55,16 @@ object TxnKindDetector {
         """(?i)\biwish\b|\brecurring\s*deposit\b|\bto\s+rd\s+a/?c|\bfixed\s*deposit\b|\bfd\s+(no|a/?c)\b"""
     )
 
+    // ── SIP: a mandate / autopay / SIP debit to a mutual-fund platform ───────
+    private const val MF_PLATFORM =
+        """(groww|iccl|indian\s+clearing|mutual\s*fun|\bmf\b|bse\s*star|nse\s*(clearing|mf)|zerodha|\bcoin\b|kuvera|paytm\s*money|upstox|et\s*money|smallcase|\bamc\b)"""
+    private const val MANDATE_WORD =
+        """(mandate|auto\s*pay|\bsip\b|\bnach\b|\bach\b|\becs\b|standing\s+instruction)"""
+    private val SIP_DEBIT = Regex("""(?i)$MANDATE_WORD.{0,100}$MF_PLATFORM|$MF_PLATFORM.{0,100}$MANDATE_WORD""")
+
+    /** Mandate / AutoPay / SIP debit to a fund platform (Groww, ICCL, BSE StAR, Coin…). */
+    fun isSipDebit(body: String): Boolean = SIP_DEBIT.containsMatchIn(body)
+
     // ── Refunds and failures ────────────────────────────────────────────────
     private val REFUND_CREDIT = Regex("""(?i)\brefund(ed)?\b|\brevers(al|ed)\b|credited\s+back|\bchargeback\b""")
     private val REVERSAL = Regex("""(?i)\brevers(al|ed)\b|credited\s+back""")
@@ -88,7 +98,7 @@ object TxnKindDetector {
             val counterpart = COUNTERPART.find(body)?.groupValues?.get(1)
             val type = when {
                 CC_PAYMENT_DEBIT.containsMatchIn(body) && !CARD_SPEND.containsMatchIn(body) -> TxnType.CC_BILL_PAYMENT
-                INVESTMENT_DEBIT.containsMatchIn(body) -> TxnType.INVESTMENT
+                INVESTMENT_DEBIT.containsMatchIn(body) || SIP_DEBIT.containsMatchIn(body) -> TxnType.INVESTMENT
                 WALLET_TOP_UP.containsMatchIn(body) && !WALLET_PAYMENT.containsMatchIn(body) -> TxnType.TRANSFER
                 else -> null
             }

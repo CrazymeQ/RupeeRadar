@@ -113,6 +113,16 @@ fun SettingsScreen(
             )
         }
 
+        item { SectionHeader("Recurring") }
+        item {
+            SettingsItem(
+                icon    = Icons.Filled.Repeat,
+                title   = "Recurring payments & reminders",
+                summary = "SIPs, EMIs, bills, subscriptions · reminder notifications",
+                onClick = { onNavigate(AppDestination.Recurring) }
+            )
+        }
+
         item { SectionHeader("Data Sources") }
         item {
             SettingsItem(

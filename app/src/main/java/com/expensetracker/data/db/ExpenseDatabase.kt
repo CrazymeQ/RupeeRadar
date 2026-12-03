@@ -16,6 +16,7 @@ import com.expensetracker.AppLog
  *       ([Migrations.MIGRATION_1_2])
  *  3 — ignored_messages, card_statements; junk "null" account tails cleared
  *       ([Migrations.MIGRATION_2_3])
+ *  4 — recurring: kind, months_remaining, last_reminded_for, created_at ([Migrations.MIGRATION_3_4])
  *
  * Schema JSON files are exported to app/schemas/ for migration testing.
  */
@@ -33,7 +34,7 @@ import com.expensetracker.AppLog
         CardStatementEntity::class
     ],
     views = [SpendView::class],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 abstract class ExpenseDatabase : RoomDatabase() {

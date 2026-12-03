@@ -10,7 +10,7 @@ import com.expensetracker.data.db.TransactionEntity
 import com.expensetracker.data.db.TxnType
 import com.expensetracker.data.repo.RecurringRepository
 import com.expensetracker.data.repo.TransactionRepository
-import java.util.Calendar
+import com.expensetracker.data.recurring.RecurringDraft
 
 /**
  * Everything the edit sheet and the Transactions multi-select can do.
@@ -82,18 +82,9 @@ class TransactionEditor(
 
     // ── Recurring ────────────────────────────────────────────────────────────
 
-    suspend fun markRecurring(tx: TransactionEntity): TransactionEntity {
-        val day = Calendar.getInstance().apply { timeInMillis = tx.occurredAt }.get(Calendar.DAY_OF_MONTH)
-        val id = recurringRepository.insert(
-            RecurringEntity(
-                merchantKey   = tx.merchantKey ?: tx.merchant?.lowercase()?.trim() ?: "unknown",
-                label         = tx.merchant ?: "Recurring payment",
-                expectedPaise = tx.amountPaise,
-                dayOfMonth    = day,
-                accountId     = tx.accountId,
-                status        = RecurringStatus.CONFIRMED
-            )
-        )
+    /** Creates a confirmed recurring item ([item], pre-filled from [tx] by default) and tags [tx] with it. */
+    suspend fun markRecurring(tx: TransactionEntity, item: RecurringEntity = RecurringDraft.from(tx)): TransactionEntity {
+        val id = recurringRepository.insert(item.copy(id = 0, status = RecurringStatus.CONFIRMED, createdAt = System.currentTimeMillis()))
         return tx.copy(recurringId = id, isUserEdited = true).also { txRepo.update(it) }
     }
 

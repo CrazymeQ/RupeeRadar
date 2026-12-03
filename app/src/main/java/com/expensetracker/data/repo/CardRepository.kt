@@ -21,6 +21,9 @@ class CardRepository(
         accountDao.observeAll().map { all -> all.filter { it.kind == AccountKind.CREDIT_CARD && !it.isHidden } }
 
     fun observeStatements(accountId: Long): Flow<List<CardStatementEntity>> = statementDao.observeForAccount(accountId)
+    fun observeAllStatements(): Flow<List<CardStatementEntity>> = statementDao.observeAssigned()
+    suspend fun allStatements(): List<CardStatementEntity> = statementDao.getAssigned()
+    suspend fun cards(): List<AccountEntity> = accountDao.getAllSync().filter { it.kind == com.expensetracker.data.db.AccountKind.CREDIT_CARD && !it.isHidden }
 
     suspend fun updateCard(card: AccountEntity) = accountDao.upsertAll(listOf(card))
 

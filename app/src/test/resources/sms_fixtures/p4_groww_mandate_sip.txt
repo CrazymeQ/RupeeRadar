@@ -1,0 +1,8 @@
+id: p4_groww_mandate_sip
+sender: AX-ICICIT-S
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 55000
+kind: INVESTMENT
+---
+Rs 550.00 debited from ICICI Bank Savings Account XX701 on 22-Jun-26 towards Groww for Mandate Created  AutoPay Retrieval Ref No.401234567890

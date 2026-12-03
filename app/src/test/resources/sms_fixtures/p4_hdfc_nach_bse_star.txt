@@ -1,0 +1,8 @@
+id: p4_hdfc_nach_bse_star
+sender: VM-HDFCBK
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 500000
+kind: INVESTMENT
+---
+Rs.5000.00 debited from A/c XX4321 on 05-07-26 for NACH-DR BSE STAR MF SIP. Ref 401234567892

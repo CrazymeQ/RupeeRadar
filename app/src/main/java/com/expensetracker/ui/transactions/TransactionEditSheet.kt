@@ -50,7 +50,8 @@ fun TransactionEditSheet(
     onSplit: (List<SplitRules.Part>) -> Unit,
     onRemoveSplit: () -> Unit,
     onSetExcluded: (Boolean) -> Unit,
-    onToggleRecurring: () -> Unit,
+    onMarkRecurring: (com.expensetracker.data.db.RecurringEntity) -> Unit,
+    onUnmarkRecurring: () -> Unit,
     onLink: (TransactionEntity?) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit
@@ -133,7 +134,9 @@ fun TransactionEditSheet(
                 ActionChip(Icons.Filled.VisibilityOff, if (tx.excludeFromStats) "Include in stats" else "Exclude from stats") {
                     onSetExcluded(!tx.excludeFromStats)
                 }
-                ActionChip(Icons.Filled.Repeat, if (tx.recurringId != null) "Not recurring" else "Mark as recurring") { onToggleRecurring() }
+                ActionChip(Icons.Filled.Repeat, if (tx.recurringId != null) "Not recurring" else "Mark as recurring") {
+                    if (tx.recurringId != null) onUnmarkRecurring() else dialog = "recurring"
+                }
                 ActionChip(Icons.Filled.Link, if (linkedTx != null) "Change link" else "Link to transaction") {
                     candidates = null; dialog = "link"
                 }
@@ -178,6 +181,11 @@ fun TransactionEditSheet(
             LaunchedEffect(tx.id) { candidates = loadLinkCandidates() }
             LinkDialog(candidates, tx.linkedTxnId, { onLink(it); dialog = null }, { dialog = null })
         }
+        "recurring" -> com.expensetracker.ui.recurring.RecurringItemDialog(
+            initial = com.expensetracker.data.recurring.RecurringDraft.from(tx),
+            onSave = { onMarkRecurring(it); dialog = null },
+            onDismiss = { dialog = null }
+        )
         "dup"   -> {
             LaunchedEffect(tx.id, "dup") { candidates = loadDuplicateCandidates() }
             LinkDialog(

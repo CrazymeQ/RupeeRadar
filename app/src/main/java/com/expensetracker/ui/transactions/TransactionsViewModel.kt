@@ -126,9 +126,12 @@ class TransactionsViewModel(app: Application) : AndroidViewModel(app) {
         editor.removeSplit(parent); _messages.emit(TxMessage("Split removed"))
     }
 
-    fun toggleRecurring(tx: TransactionEntity) = viewModelScope.launch {
-        if (tx.recurringId != null) { editor.unmarkRecurring(tx); _messages.emit(TxMessage("No longer recurring")) }
-        else { editor.markRecurring(tx); _messages.emit(TxMessage("Marked as recurring")) }
+    fun markRecurring(tx: TransactionEntity, item: com.expensetracker.data.db.RecurringEntity) = viewModelScope.launch {
+        editor.markRecurring(tx, item); _messages.emit(TxMessage("Tracking ${item.label} monthly"))
+    }
+
+    fun unmarkRecurring(tx: TransactionEntity) = viewModelScope.launch {
+        editor.unmarkRecurring(tx); _messages.emit(TxMessage("No longer recurring"))
     }
 
     fun link(tx: TransactionEntity, other: TransactionEntity?) = viewModelScope.launch {

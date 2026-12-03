@@ -94,7 +94,12 @@ class AppContainer(private val context: Context) {
     )
 
     /** Edit sheet / bulk actions: save edits, split, link, recurring, delete + undo. */
-    val transactionEditor = TransactionEditor(transactionRepository, RecurringRepository(db.recurringDao()), db.ignoredMessageDao())
+    val recurringRepository = RecurringRepository(db.recurringDao())
+    val transactionEditor = TransactionEditor(transactionRepository, recurringRepository, db.ignoredMessageDao())
+
+    /** Phase 4: recurring detection, SIP upgrade, reminders. */
+    val recurringService = com.expensetracker.data.recurring.RecurringService(
+        context, transactionRepository, recurringRepository, merchantRepository, cardRepository, linker)
 
     /** CSV import: match + merge with existing SMS transactions, or insert as IMPORT. */
     val csvImporter = CsvImporter(context, transactionRepository, categoryRepository)
@@ -108,7 +113,8 @@ class AppContainer(private val context: Context) {
         accountRepo    = accountRepository,
         merchantRepo   = merchantRepository,
         merchantSetup  = merchantSetup,
-        ignoredMessageDao = db.ignoredMessageDao()
+        ignoredMessageDao = db.ignoredMessageDao(),
+        recurringDao   = db.recurringDao()
     )
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -125,6 +131,9 @@ class AppContainer(private val context: Context) {
             merchantSetup.run()
             duplicateCleanup.runOnce()
             linker.runHistoryOnce()
+            recurringService.upgradeOnce()
+            recurringService.detectIfDue()
+            com.expensetracker.data.recurring.RecurringWorker.schedule(context)
             scheduleBackfill()
             return
         }
@@ -138,6 +147,9 @@ class AppContainer(private val context: Context) {
             merchantSetup.run()
             duplicateCleanup.runOnce()
             linker.runHistoryOnce()
+            recurringService.upgradeOnce()
+            recurringService.detectIfDue()
+            com.expensetracker.data.recurring.RecurringWorker.schedule(context)
             scheduleBackfill()
             return
         }
@@ -148,6 +160,9 @@ class AppContainer(private val context: Context) {
         merchantSetup.run()
             duplicateCleanup.runOnce()
             linker.runHistoryOnce()
+            recurringService.upgradeOnce()
+            recurringService.detectIfDue()
+            com.expensetracker.data.recurring.RecurringWorker.schedule(context)
 
         scheduleBackfill()
     }

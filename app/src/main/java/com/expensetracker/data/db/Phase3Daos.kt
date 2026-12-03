@@ -29,6 +29,12 @@ interface CardStatementDao {
     @Query("SELECT * FROM card_statements WHERE account_id = :accountId ORDER BY received_at DESC")
     fun observeForAccount(accountId: Long): Flow<List<CardStatementEntity>>
 
+    @Query("SELECT * FROM card_statements WHERE account_id IS NOT NULL")
+    fun observeAssigned(): Flow<List<CardStatementEntity>>
+
+    @Query("SELECT * FROM card_statements WHERE account_id IS NOT NULL")
+    suspend fun getAssigned(): List<CardStatementEntity>
+
     @Query("SELECT * FROM card_statements WHERE account_id IS NULL AND card_tail IS NOT NULL")
     suspend fun getUnassigned(): List<CardStatementEntity>
 

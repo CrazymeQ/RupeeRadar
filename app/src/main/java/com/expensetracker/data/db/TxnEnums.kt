@@ -27,6 +27,9 @@ enum class RuleMatchType { EXACT, CONTAINS }
 
 enum class RecurringStatus { DETECTED, CONFIRMED, DISMISSED }
 
+/** What a recurring item is; SIP / INVESTMENT count as investments, not bills. */
+enum class RecurringKind { SIP, EMI, BILL, SUBSCRIPTION, RENT, OTHER }
+
 /** Values of [TransactionEntity.rawSource]. */
 object TxnSource {
     const val SMS          = "SMS"

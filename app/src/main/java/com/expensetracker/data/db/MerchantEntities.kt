@@ -50,7 +50,11 @@ data class MerchantAliasEntity(
     val merchantKey: String
 )
 
-/** A recurring payment (subscription, SIP, EMI, rent). Populated in Phase 4. */
+/**
+ * A recurring monthly payment (subscription, SIP, EMI, rent, bill). DETECTED =
+ * suggestion, CONFIRMED = user accepted or added it, DISMISSED = never suggest again.
+ * Paid / due status is computed from transactions when shown (RecurringSchedule).
+ */
 @Entity(
     tableName = "recurring",
     indices = [Index(value = ["merchant_key"])]
@@ -76,5 +80,18 @@ data class RecurringEntity(
     @ColumnInfo(name = "account_id")
     val accountId: Long? = null,
 
-    val status: RecurringStatus = RecurringStatus.DETECTED
+    val status: RecurringStatus = RecurringStatus.DETECTED,
+
+    val kind: RecurringKind = RecurringKind.OTHER,
+
+    /** EMIs: instalments left as of [createdAt]; matched payments since then count down. */
+    @ColumnInfo(name = "months_remaining")
+    val monthsRemaining: Int? = null,
+
+    /** Due date (start of day) the last reminder was sent for — one reminder per cycle. */
+    @ColumnInfo(name = "last_reminded_for")
+    val lastRemindedFor: Long? = null,
+
+    @ColumnInfo(name = "created_at")
+    val createdAt: Long = 0
 )

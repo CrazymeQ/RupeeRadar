@@ -113,7 +113,8 @@ fun AppNavHost() {
             composable(AppDestination.Dashboard.route) {
                 DashboardScreen(
                     onReviewClick      = { navController.navigate(AppDestination.Review.route) },
-                    onTransactionClick = { navController.navigate(AppDestination.Transactions.route) }
+                    onTransactionClick = { navController.navigate(AppDestination.Transactions.route) },
+                    onRecurringClick   = { navController.navigate(AppDestination.Recurring.route) }
                 )
             }
 
@@ -169,6 +170,10 @@ fun AppNavHost() {
                     onBack = { navController.popBackStack() },
                     onOpenCard = { id -> navController.navigate(AppDestination.CardStatement.route(id)) }
                 )
+            }
+
+            composable(AppDestination.Recurring.route) {
+                com.expensetracker.ui.recurring.RecurringScreen(onBack = { navController.popBackStack() })
             }
 
             composable(AppDestination.CardStatement.route) { entry ->

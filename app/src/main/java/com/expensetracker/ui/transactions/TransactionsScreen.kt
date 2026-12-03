@@ -205,7 +205,8 @@ fun TransactionsScreen(
             onSplit            = { parts -> vm.split(tx, parts) },
             onRemoveSplit      = { vm.removeSplit(tx) },
             onSetExcluded      = { vm.setExcluded(listOf(tx.id), it) },
-            onToggleRecurring  = { vm.toggleRecurring(tx) },
+            onMarkRecurring    = { vm.markRecurring(tx, it) },
+            onUnmarkRecurring  = { vm.unmarkRecurring(tx) },
             onLink             = { vm.link(tx, it) },
             onDelete           = { vm.delete(listOf(tx.id)); sheetTxId = null },
             onDismiss          = { sheetTxId = null }

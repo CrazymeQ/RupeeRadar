@@ -1,0 +1,8 @@
+id: p4_groww_upi_not_mandate
+sender: AX-ICICIT-S
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 100000
+kind: -
+---
+ICICI Bank Acct XX701 debited for Rs 1000.00 on 01-Jul-26; Groww credited. UPI:401234567894. Call 18002662 for dispute.

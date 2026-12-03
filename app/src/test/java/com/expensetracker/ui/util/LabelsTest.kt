@@ -34,4 +34,16 @@ class LabelsTest {
         assertEquals(TxnType.CC_BILL_PAYMENT,
             LearnCategoryUseCase.typeAfterCategory(TxnType.CC_BILL_PAYMENT, Direction.DEBIT, "Groceries"))
     }
+
+    @Test fun badgeOnlyForNonSpendRows() {
+        val posted = com.expensetracker.data.db.TxnStatus.POSTED
+        assertEquals(null, Labels.badge(TxnType.EXPENSE, posted))
+        assertEquals(null, Labels.badge(TxnType.INCOME, posted))
+        assertEquals("Transfer", Labels.badge(TxnType.TRANSFER, posted))
+        assertEquals("Card payment", Labels.badge(TxnType.CC_BILL_PAYMENT, posted))
+        assertEquals("Investment", Labels.badge(TxnType.INVESTMENT, posted))
+        assertEquals("Refund", Labels.badge(TxnType.REFUND, posted))
+        assertEquals("Failed", Labels.badge(TxnType.EXPENSE, com.expensetracker.data.db.TxnStatus.FAILED))
+        assertEquals("Reversed", Labels.badge(TxnType.EXPENSE, com.expensetracker.data.db.TxnStatus.REVERSED))
+    }
 }

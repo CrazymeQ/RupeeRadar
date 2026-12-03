@@ -69,12 +69,21 @@ class AppContainer(private val context: Context) {
     val merchantSetup = MerchantSetup(context, merchantRepository, ruleRepository, transactionRepository)
     val duplicateCleanup = com.expensetracker.data.usecase.DuplicateCleanup(context, transactionRepository)
 
+    /** Credit cards: settings + statement SMS (Phase 3). */
+    val cardRepository = com.expensetracker.data.repo.CardRepository(db.accountDao(), db.cardStatementDao())
+
+    /** Transfer / card payment / refund / failure detection and links (Phase 3). */
+    val linker = com.expensetracker.data.usecase.Linker(context, transactionRepository, accountRepository, merchantRepository, cardRepository)
+
     /** Full ingest pipeline used by SmsReceiver, NotificationListener, Backfill. */
     val ingestionPipeline = TransactionIngestionPipeline(
         transactionRepository,
         accountRepository,
         merchantRepository,
-        expenseCategorizer
+        expenseCategorizer,
+        linker,
+        cardRepository,
+        db.ignoredMessageDao()
     )
 
     /** Learning-loop use case called from the review screen ViewModel (Step 6). */
@@ -85,7 +94,7 @@ class AppContainer(private val context: Context) {
     )
 
     /** Edit sheet / bulk actions: save edits, split, link, recurring, delete + undo. */
-    val transactionEditor = TransactionEditor(transactionRepository, recurringRepository = RecurringRepository(db.recurringDao()))
+    val transactionEditor = TransactionEditor(transactionRepository, RecurringRepository(db.recurringDao()), db.ignoredMessageDao())
 
     /** CSV import: match + merge with existing SMS transactions, or insert as IMPORT. */
     val csvImporter = CsvImporter(context, transactionRepository, categoryRepository)
@@ -98,7 +107,8 @@ class AppContainer(private val context: Context) {
         budgetRepo     = budgetRepository,
         accountRepo    = accountRepository,
         merchantRepo   = merchantRepository,
-        merchantSetup  = merchantSetup
+        merchantSetup  = merchantSetup,
+        ignoredMessageDao = db.ignoredMessageDao()
     )
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -114,6 +124,7 @@ class AppContainer(private val context: Context) {
             seedMissingCategories()
             merchantSetup.run()
             duplicateCleanup.runOnce()
+            linker.runHistoryOnce()
             scheduleBackfill()
             return
         }
@@ -126,6 +137,7 @@ class AppContainer(private val context: Context) {
             expenseCategorizer.invalidateCategoryCache()
             merchantSetup.run()
             duplicateCleanup.runOnce()
+            linker.runHistoryOnce()
             scheduleBackfill()
             return
         }
@@ -135,6 +147,7 @@ class AppContainer(private val context: Context) {
         AppLog.d(TAG, "Seeded ${categoryIdMap.size} categories")
         merchantSetup.run()
             duplicateCleanup.runOnce()
+            linker.runHistoryOnce()
 
         scheduleBackfill()
     }

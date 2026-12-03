@@ -1,0 +1,8 @@
+id: p3_icici_sbi_cards_payment
+sender: AX-ICICIT-S
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 250000
+kind: CC_BILL_PAYMENT
+---
+ICICI Bank Acct XX701 debited for Rs 2500.00 on 20-Jun-26; SBI Cards and P credited. UPI:401234567891. Call 18002662 for dispute. SMS BLOCK 701 to 9215676766.

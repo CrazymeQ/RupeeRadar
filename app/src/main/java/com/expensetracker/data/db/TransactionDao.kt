@@ -48,9 +48,10 @@ interface TransactionDao {
     /**
      * "Skip" action on the review screen: clears [needsReview] without
      * changing [categoryId]. The transaction stays uncategorised but won't
-     * re-appear in the review list.
+     * re-appear in the review list. Skipping is a user decision, so the row
+     * becomes user-edited: re-linking / rules never re-flag or change it.
      */
-    @Query("UPDATE transactions SET needs_review = 0 WHERE id = :id")
+    @Query("UPDATE transactions SET needs_review = 0, is_user_edited = 1 WHERE id = :id")
     suspend fun skipReview(id: Long)
 
     /**
@@ -158,42 +159,6 @@ interface TransactionDao {
     """)
     suspend fun findByAmountAndDay(amountPaise: Long, dayStart: Long, dayEnd: Long): TransactionEntity?
 
-    /**
-     * Fuzzy near-duplicate check: same amount, same direction,
-     * compatible account tail, within the given time window — AND reported by a
-     * different source/sender (e.g. bank SMS + UPI app notification for one
-     * payment), or at the exact same instant (the same message read twice).
-     *
-     * Two alerts from the SAME sender minutes apart are two real payments
-     * (e.g. two ₹20 chai payments) and are NOT treated as duplicates.
-     */
-    @Query("""
-        SELECT COUNT(*) FROM transactions
-        WHERE  amount_paise = :amountPaise
-          AND  direction = :direction
-          AND  occurred_at BETWEEN :fromMs AND :toMs
-          AND  (
-               :accountTail IS NULL
-               OR account_tail IS NULL
-               OR account_tail = :accountTail
-          )
-          AND  (
-               occurred_at = :occurredAt
-               OR raw_source != :source
-               OR IFNULL(raw_sender, '') != IFNULL(:sender, '')
-          )
-    """)
-    suspend fun countFuzzyDuplicates(
-        amountPaise: Long,
-        direction: Direction,
-        occurredAt: Long,
-        fromMs: Long,
-        toMs: Long,
-        accountTail: String?,
-        source: String,
-        sender: String?
-    ): Int
-
     // ── Same-message dedup (independent of how the merchant was parsed) ──────
 
     /** Rows holding this exact message text within the window. */
@@ -218,6 +183,49 @@ interface TransactionDao {
 
     @Query("UPDATE transactions SET linked_txn_id = :to WHERE linked_txn_id = :from")
     suspend fun repointLinks(from: Long, to: Long)
+
+    // ── Phase 3: dedup / linking / accounts / card ledger ────────────────────
+
+    @Query("SELECT * FROM transactions WHERE occurred_at BETWEEN :fromMs AND :toMs AND parent_id IS NULL")
+    suspend fun inWindow(fromMs: Long, toMs: Long): List<TransactionEntity>
+
+    @Query("SELECT * FROM transactions WHERE ref_no = :refNo AND parent_id IS NULL")
+    suspend fun findByRefNo(refNo: String): List<TransactionEntity>
+
+    @Query("SELECT * FROM transactions WHERE parent_id IS NULL ORDER BY occurred_at")
+    suspend fun getAllTopLevel(): List<TransactionEntity>
+
+    @Query("""
+        SELECT * FROM transactions
+        WHERE account_id IS NULL AND is_user_edited = 0 AND raw_source IN ('SMS', 'NOTIFICATION')
+    """)
+    suspend fun getCapturedWithoutAccount(): List<TransactionEntity>
+
+    @Query("UPDATE transactions SET account_tail = :tail, account_id = :accountId WHERE id = :id")
+    suspend fun setAccount(id: Long, tail: String, accountId: Long)
+
+    @Query("UPDATE transactions SET ref_no = :refNo WHERE id = :id")
+    suspend fun setRefNo(id: Long, refNo: String)
+
+    @Query("SELECT * FROM transactions WHERE ref_no IS NULL AND raw_source IN ('SMS', 'NOTIFICATION')")
+    suspend fun getCapturedWithoutRefNo(): List<TransactionEntity>
+
+    /** Every top-level row on an account in [fromMs, toMs] — a card statement ledger. */
+    @Query("""
+        SELECT * FROM transactions
+        WHERE account_id = :accountId AND occurred_at BETWEEN :fromMs AND :toMs AND parent_id IS NULL
+        ORDER BY occurred_at
+    """)
+    fun observeAccountLedger(accountId: Long, fromMs: Long, toMs: Long): Flow<List<TransactionEntity>>
+
+    /** Same-amount rows within a day either side — "These are duplicates" picker. */
+    @Query("""
+        SELECT * FROM transactions
+        WHERE id != :excludeId AND amount_paise = :amountPaise AND parent_id IS NULL
+          AND occurred_at BETWEEN :fromMs AND :toMs
+        ORDER BY ABS(occurred_at - :at) LIMIT 20
+    """)
+    suspend fun duplicateCandidates(excludeId: Long, amountPaise: Long, at: Long, fromMs: Long, toMs: Long): List<TransactionEntity>
 }
 
 data class SameMessagePair(

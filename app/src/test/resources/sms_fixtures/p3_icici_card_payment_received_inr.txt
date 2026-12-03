@@ -1,0 +1,8 @@
+id: p3_icici_card_payment_received_inr
+sender: JD-ICICIT-S
+expect: SUCCESS
+direction: CREDIT
+amount_paise: 430000
+kind: CC_BILL_PAYMENT
+---
+Dear Customer, Payment of INR 4,300.00 has been received on your ICICI Bank Credit Card Account 4xxx8800 on 08-MAY-26.Thank you.

@@ -163,6 +163,18 @@ fun AppNavHost() {
             composable(AppDestination.BackupRestore.route) {
                 BackupRestoreScreen(onBack = { navController.popBackStack() })
             }
+
+            composable(AppDestination.Cards.route) {
+                com.expensetracker.ui.cards.CardsScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenCard = { id -> navController.navigate(AppDestination.CardStatement.route(id)) }
+                )
+            }
+
+            composable(AppDestination.CardStatement.route) { entry ->
+                val id = entry.arguments?.getString("accountId")?.toLongOrNull() ?: return@composable
+                com.expensetracker.ui.cards.CardStatementScreen(id, onBack = { navController.popBackStack() })
+            }
         }
     }
 }

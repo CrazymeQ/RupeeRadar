@@ -1,0 +1,11 @@
+id: p3_icici_imps_own_account
+sender: AX-ICICIT-S
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 1150000
+account_tail: 701
+ref_no: 612345678901
+counterpart_tail: 123
+kind: -
+---
+ICICI Bank Acct XX701 debited with Rs 11,500.00 on 08-May-26 & Acct XX123 credited.IMPS:612345678901. Call 18002662 for dispute or SMS BLOCK 701 to 9215676766

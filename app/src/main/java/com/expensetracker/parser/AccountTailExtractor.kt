@@ -19,6 +19,12 @@ object AccountTailExtractor {
         """(?i)(?:A/C|a\/c|acct|account|card)[\s*X_#-]{0,8}?(\d{4})\b"""
     )
 
+    /** ICICI masks savings accounts to 3 digits: "Acct XX701". Only after an X / * mask. */
+    private val SHORT_TAIL_REGEX = Regex(
+        """(?i)(?:A/C|a\/c|acct|account|card)\s*[X*]{2,}(\d{3})\b"""
+    )
+
     fun extract(body: String): String? =
         TAIL_REGEX.find(body)?.groupValues?.get(1)
+            ?: SHORT_TAIL_REGEX.find(body)?.groupValues?.get(1)
 }

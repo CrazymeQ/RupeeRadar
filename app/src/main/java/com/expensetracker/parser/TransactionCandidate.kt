@@ -48,7 +48,10 @@ data class TransactionCandidate(
     val isExpense: Boolean,
 
     /** sha256(amount|minuteBucket|accountTail|merchant) — dedup key. */
-    val hash: String
+    val hash: String,
+
+    /** Bank reference (UPI RRN / IMPS / UTR), the strongest dedup key. */
+    val refNo: String? = null
 )
 
 /** The candidate's direction as stored in the database. */
@@ -80,5 +83,6 @@ fun TransactionCandidate.toEntity(
         direction     = direction,
         type          = defaultTypeFor(direction),
         categorizedBy = categorizedBy,
-        hash          = hash
+        hash          = hash,
+        refNo         = refNo
     )

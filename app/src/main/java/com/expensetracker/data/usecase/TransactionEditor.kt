@@ -1,6 +1,9 @@
 package com.expensetracker.data.usecase
 
 import com.expensetracker.data.db.CategorizedBy
+import com.expensetracker.data.db.IgnoredMessageDao
+import com.expensetracker.data.db.IgnoredMessageEntity
+import com.expensetracker.parser.HashComputer
 import com.expensetracker.data.db.RecurringEntity
 import com.expensetracker.data.db.RecurringStatus
 import com.expensetracker.data.db.TransactionEntity
@@ -15,7 +18,8 @@ import java.util.Calendar
  */
 class TransactionEditor(
     private val txRepo: TransactionRepository,
-    private val recurringRepository: RecurringRepository
+    private val recurringRepository: RecurringRepository,
+    private val ignoredMessageDao: IgnoredMessageDao
 ) {
 
     /** A deleted batch, kept in memory for the Undo snackbar. */
@@ -109,11 +113,16 @@ class TransactionEditor(
 
     // ── Delete with undo ─────────────────────────────────────────────────────
 
-    /** Deletes [ids] and their split children; keep the result for [restore]. */
+    /**
+     * Deletes [ids] and their split children; keep the result for [restore].
+     * Captured messages are remembered so a history re-scan doesn't bring them back.
+     */
     suspend fun delete(ids: Collection<Long>): Deleted {
         val rows = txRepo.getByIds(ids.toList())
         val children = rows.flatMap { txRepo.getChildren(it.id) }
         (children + rows).forEach { txRepo.deleteById(it.id) }
+        val now = System.currentTimeMillis()
+        ignoredMessageDao.insertAll(rows.filter { it.isCaptured }.map { IgnoredMessageEntity(it.messageHash, now) })
         return Deleted(rows + children)
     }
 
@@ -122,5 +131,23 @@ class TransactionEditor(
         val (parents, kids) = deleted.rows.partition { it.parentId == null }
         txRepo.insertAll(parents)
         txRepo.insertAll(kids)
+        ignoredMessageDao.deleteAll(parents.filter { it.isCaptured }.map { it.messageHash })
     }
+
+    // ── "These are duplicates" ───────────────────────────────────────────────
+
+    /** Same amount within a day either side of [tx]. */
+    suspend fun duplicateCandidates(tx: TransactionEntity): List<TransactionEntity> = txRepo.duplicateCandidates(tx)
+
+    /**
+     * Keeps [keep], deletes [duplicate] (remembering its message). Links that
+     * pointed at the duplicate move to the kept row. Undo with [restore].
+     */
+    suspend fun mergeDuplicate(keep: TransactionEntity, duplicate: TransactionEntity): Deleted {
+        txRepo.repointLinks(duplicate.id, keep.id)
+        return delete(listOf(duplicate.id))
+    }
+
+    private val TransactionEntity.isCaptured get() = rawSource == "SMS" || rawSource == "NOTIFICATION"
+    private val TransactionEntity.messageHash get() = HashComputer.messageHash(rawSource, rawSender, rawBody)
 }

@@ -35,6 +35,14 @@ object HashComputer {
             accountTail?.trim() ?: "",
             merchant?.trim()?.lowercase() ?: ""
         )
+        return sha256(input)
+    }
+
+    /** Identity of one received message (for "deleted — don't re-import"). */
+    fun messageHash(source: String, sender: String?, body: String): String =
+        sha256("$source|${sender?.trim().orEmpty()}|${body.trim()}")
+
+    private fun sha256(input: String): String {
         val digest = MessageDigest.getInstance("SHA-256")
         val bytes  = digest.digest(input.toByteArray(Charsets.UTF_8))
         return bytes.joinToString("") { "%02x".format(it) }

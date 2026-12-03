@@ -1,0 +1,8 @@
+id: p3_refund_credited_by_merchant
+sender: JD-HDFCBK
+expect: SUCCESS
+direction: CREDIT
+amount_paise: 29800
+kind: REFUND
+---
+Rs.298.00 credited to A/c XX4321 on 06-07-26 as refund from ZEPTO. Ref No 401234567898.

@@ -1,0 +1,5 @@
+id: p3_reject_refund_initiated_zepto
+sender: VM-ZEPTON
+expect: REJECTED
+---
+Dear user, refund of Rs 298.00 for your Zepto order ABCDEFG12345 has been initiated. It should reflect in your account within 5-7 business days!

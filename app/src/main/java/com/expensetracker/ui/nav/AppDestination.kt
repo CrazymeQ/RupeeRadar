@@ -32,6 +32,10 @@ sealed class AppDestination(val route: String) {
     object BudgetList    : AppDestination("settings/budgets")
     object NotifSources  : AppDestination("settings/notifications")
     object BackupRestore : AppDestination("settings/backup")
+    object Cards         : AppDestination("settings/cards")
+    object CardStatement : AppDestination("settings/cards/{accountId}") {
+        fun route(accountId: Long) = "settings/cards/$accountId"
+    }
 }
 
 /** Descriptor for each bottom-nav tab. */

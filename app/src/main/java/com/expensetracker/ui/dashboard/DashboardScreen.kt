@@ -276,6 +276,7 @@ fun DashboardScreen(
                     amountInr         = FormatUtils.formatInr(tx.amountPaise),
                     time              = FormatUtils.formatTime(tx.occurredAt),
                     isExpense         = tx.isDebit,
+                    badge             = com.expensetracker.ui.util.Labels.badge(tx.type, tx.status),
                     onClick           = { onTransactionClick(tx.id) },
                     modifier          = Modifier.padding(horizontal = Space.md)
                 )

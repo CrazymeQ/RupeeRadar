@@ -24,6 +24,7 @@ import com.expensetracker.data.usecase.LearnCategoryUseCase
 class SmsBackfill(
     private val context: Context,
     private val pipeline: TransactionIngestionPipeline,
+    private val linker: com.expensetracker.data.usecase.Linker? = null,
     private val learnCategoryUseCase: LearnCategoryUseCase
 ) {
 
@@ -70,7 +71,7 @@ class SmsBackfill(
 
                 AppLog.d(TAG, "Scanning SMS #$scanned sender=$sender")
 
-                when (pipeline.ingest(body, sender, date, "SMS")) {
+                when (pipeline.ingest(body, sender, date, "SMS", link = false)) {
                     is IngestResult.Inserted  -> inserted++
                     is IngestResult.Duplicate -> duplicates++
                     is IngestResult.Rejected  -> rejected++
@@ -81,6 +82,8 @@ class SmsBackfill(
         // After bulk insert, apply all MERCHANT_CONTAINS rules to newly
         // inserted uncategorised rows so the user sees categories immediately.
         val categorised = learnCategoryUseCase.reapplyAllMerchantRules()
+        // Link transfers / card payments / refunds across the whole history at once.
+        linker?.runAll()
 
         AppLog.d(TAG,
             "Backfill done: scanned=$scanned inserted=$inserted " +

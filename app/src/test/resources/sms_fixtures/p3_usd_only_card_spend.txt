@@ -1,0 +1,7 @@
+id: p3_usd_only_card_spend
+sender: VM-HDFCBK
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 1999
+---
+USD 19.99 spent on HDFC Bank Card XX3344 at EXAMPLE.COM on 2026-07-01. Not you? Call 18002586161

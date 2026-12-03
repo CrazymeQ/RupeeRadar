@@ -1,0 +1,8 @@
+id: p3_failed_upi_debit
+sender: JD-HDFCBK
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 30000
+failure: FAILED
+---
+Your UPI transaction of Rs.300.00 debited from A/c XX4321 to swiggy@icici has failed. Amount will be refunded. Ref No 401234567899.

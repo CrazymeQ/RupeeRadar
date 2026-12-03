@@ -1,0 +1,9 @@
+id: p3_icici_card_payment_received
+sender: AX-ICICIT-S
+expect: SUCCESS
+direction: CREDIT
+amount_paise: 731540
+account_tail: 8800
+kind: CC_BILL_PAYMENT
+---
+Payment of Rs 7,315.40 has been received on your ICICI Bank Credit Card XX8800 through Bharat Bill Payment System on 13-JUN-26.

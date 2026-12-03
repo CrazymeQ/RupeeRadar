@@ -6,6 +6,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CallSplit
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Repeat
@@ -43,6 +44,8 @@ fun TransactionEditSheet(
     splitChildren: List<TransactionEntity>,
     linkedTx: TransactionEntity?,
     loadLinkCandidates: suspend () -> List<TransactionEntity>,
+    loadDuplicateCandidates: suspend () -> List<TransactionEntity>,
+    onMarkDuplicate: (TransactionEntity) -> Unit,
     onSave: (TransactionEntity) -> Unit,
     onSplit: (List<SplitRules.Part>) -> Unit,
     onRemoveSplit: () -> Unit,
@@ -134,6 +137,7 @@ fun TransactionEditSheet(
                 ActionChip(Icons.Filled.Link, if (linkedTx != null) "Change link" else "Link to transaction") {
                     candidates = null; dialog = "link"
                 }
+                ActionChip(Icons.Filled.ContentCopy, "These are duplicates") { candidates = null; dialog = "dup" }
                 ActionChip(Icons.Filled.Delete, "Delete", error = true) { onDelete() }
             }
 
@@ -173,6 +177,17 @@ fun TransactionEditSheet(
         "link"  -> {
             LaunchedEffect(tx.id) { candidates = loadLinkCandidates() }
             LinkDialog(candidates, tx.linkedTxnId, { onLink(it); dialog = null }, { dialog = null })
+        }
+        "dup"   -> {
+            LaunchedEffect(tx.id, "dup") { candidates = loadDuplicateCandidates() }
+            LinkDialog(
+                candidates = candidates, currentLinkId = null,
+                onPick = { other -> if (other != null) onMarkDuplicate(other); dialog = null },
+                onDismiss = { dialog = null },
+                title = "Duplicate of…",
+                emptyText = "No other transaction of this amount within a day.",
+                hint = "Pick the copy to remove. This one is kept."
+            )
         }
     }
 }

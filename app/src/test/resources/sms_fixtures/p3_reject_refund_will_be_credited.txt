@@ -1,0 +1,5 @@
+id: p3_reject_refund_will_be_credited
+sender: VM-URBNCP
+expect: REJECTED
+---
+Dear customer, your amount Rs317 /- has been initiated for refund. It will be credited back to you within 7 working days. Thanks Team Urban Company

@@ -29,6 +29,7 @@ fun ReviewScreen(
     val state by vm.uiState.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     CategoryChangeEffects(vm.categoryChange, snackbar)
+    LaunchedEffect(Unit) { vm.messages.collect { snackbar.showSnackbar(it) } }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
@@ -77,7 +78,8 @@ fun ReviewScreen(
                     tx         = tx,
                     categories = state.categories,
                     onAssign   = { catId -> vm.assignCategory(tx.id, catId) },
-                    onSkip     = { vm.skipTransaction(tx.id) }
+                    onSkip     = { vm.skipTransaction(tx.id) },
+                    onOwnAccount = { tail -> vm.markOwnAccount(tx, tail) }
                 )
             }
         }
@@ -89,8 +91,13 @@ private fun ReviewCard(
     tx: TransactionEntity,
     categories: List<CategoryEntity>,
     onAssign: (Long) -> Unit,
-    onSkip: () -> Unit
+    onSkip: () -> Unit,
+    onOwnAccount: (String) -> Unit
 ) {
+    val counterpart = remember(tx.id) {
+        if (tx.type == TxnType.TRANSFER) null
+        else com.expensetracker.parser.TxnKindDetector.detect(tx.rawBody, tx.isDebit).counterpartTail
+    }
     var expanded    by remember { mutableStateOf(false) }
     var selectedCat by remember { mutableStateOf<CategoryEntity?>(null) }
 
@@ -129,6 +136,19 @@ private fun ReviewCard(
                     color    = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp)
                 )
+            }
+
+            if (counterpart != null) {
+                Text(
+                    "Money went to account ••$counterpart. If that account is yours, this is a " +
+                    "transfer, not spending.",
+                    style    = MaterialTheme.typography.bodySmall,
+                    color    = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                FilledTonalButton(onClick = { onOwnAccount(counterpart) }, modifier = Modifier.padding(top = 4.dp)) {
+                    Text("••$counterpart is my account")
+                }
             }
 
             Spacer(Modifier.height(12.dp))

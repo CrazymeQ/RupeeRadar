@@ -93,33 +93,22 @@ class TransactionRepository(private val dao: TransactionDao) {
 
     fun observeReviewCount(): Flow<Int> = dao.observeReviewCount()
 
-    /**
-     * Returns true if a near-duplicate exists within ±[windowMs] of [occurredAt].
-     * Used by [TransactionIngestionPipeline] to deduplicate notification + SMS pairs.
-     */
-    suspend fun hasFuzzyDuplicate(
-        amountPaise: Long,
-        occurredAt: Long,
-        direction: Direction,
-        accountTail: String?,
-        source: String,
-        sender: String?,
-        windowMs: Long = 5 * 60 * 1000L   // ±5 minutes
-    ): Boolean = dao.countFuzzyDuplicates(
-        amountPaise = amountPaise,
-        direction   = direction,
-        occurredAt  = occurredAt,
-        fromMs      = occurredAt - windowMs,
-        toMs        = occurredAt + windowMs,
-        accountTail = accountTail,
-        source      = source,
-        sender      = sender
-    ) > 0
-
     /** True if this exact message text is already stored within ±[windowMs]. */
     suspend fun hasSameMessage(body: String, source: String, occurredAt: Long, windowMs: Long = 2 * 60 * 1000L): Boolean =
         dao.countSameMessage(body, source, occurredAt - windowMs, occurredAt + windowMs) > 0
 
     suspend fun sameMessagePairs() = dao.sameMessagePairs()
+
+    // ── Phase 3 ──────────────────────────────────────────────────────────────
+    suspend fun inWindow(fromMs: Long, toMs: Long) = dao.inWindow(fromMs, toMs)
+    suspend fun findByRefNo(refNo: String) = dao.findByRefNo(refNo)
+    suspend fun getAllTopLevel() = dao.getAllTopLevel()
+    suspend fun getCapturedWithoutAccount() = dao.getCapturedWithoutAccount()
+    suspend fun setAccount(id: Long, tail: String, accountId: Long) = dao.setAccount(id, tail, accountId)
+    suspend fun getCapturedWithoutRefNo() = dao.getCapturedWithoutRefNo()
+    suspend fun setRefNo(id: Long, refNo: String) = dao.setRefNo(id, refNo)
+    fun observeAccountLedger(accountId: Long, fromMs: Long, toMs: Long) = dao.observeAccountLedger(accountId, fromMs, toMs)
+    suspend fun duplicateCandidates(tx: TransactionEntity): List<TransactionEntity> =
+        dao.duplicateCandidates(tx.id, tx.amountPaise, tx.occurredAt, tx.occurredAt - 86_400_000L, tx.occurredAt + 86_400_000L)
     suspend fun repointLinks(from: Long, to: Long) = dao.repointLinks(from, to)
 }

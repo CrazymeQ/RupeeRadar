@@ -154,6 +154,14 @@ class TransactionsViewModel(app: Application) : AndroidViewModel(app) {
         clearSelection()
     }
 
+    suspend fun duplicateCandidates(tx: TransactionEntity): List<TransactionEntity> = editor.duplicateCandidates(tx)
+
+    /** "These are duplicates": keep [keep], delete [duplicate], Undo restores it. */
+    fun mergeDuplicate(keep: TransactionEntity, duplicate: TransactionEntity) = viewModelScope.launch {
+        val deleted = editor.mergeDuplicate(keep, duplicate)
+        _messages.emit(TxMessage("Duplicate removed") { viewModelScope.launch { editor.restore(deleted) } })
+    }
+
     fun delete(ids: Collection<Long>) = viewModelScope.launch {
         val deleted = editor.delete(ids)
         clearSelection()

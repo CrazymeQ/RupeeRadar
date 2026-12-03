@@ -14,7 +14,14 @@ object Migrations {
         }
     }
 
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2)
+    /** v2 → v3: ignored_messages, card_statements, junk-account cleanup. See [MigrationSql2To3]. */
+    val MIGRATION_2_3 = object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            MigrationSql2To3.STATEMENTS.forEach { db.execSQL(it) }
+        }
+    }
+
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
 
     private fun backfillAccounts(db: SupportSQLiteDatabase) {
         val rows = mutableListOf<MigrationSql1To2.TxnAccountRow>()

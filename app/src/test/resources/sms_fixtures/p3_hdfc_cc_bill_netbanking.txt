@@ -1,0 +1,8 @@
+id: p3_hdfc_cc_bill_netbanking
+sender: VM-HDFCBK
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 1200000
+kind: CC_BILL_PAYMENT
+---
+Rs.12000.00 debited from A/c XX4321 towards HDFC Bank Credit Card payment XX3344 via NetBanking on 05-07-26. Ref No 401234567892.

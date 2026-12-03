@@ -100,22 +100,31 @@ fun SplitDialog(
 //  Link
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** Pick another transaction to link (e.g. a refund to its purchase). */
+/**
+ * Pick another transaction: to link (e.g. a refund to its purchase), or — with
+ * [title] / [emptyText] / [hint] overridden — to mark as a duplicate.
+ */
 @Composable
 fun LinkDialog(
     candidates: List<TransactionEntity>?,
     currentLinkId: Long?,
     onPick: (TransactionEntity?) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    title: String = "Link to transaction",
+    emptyText: String = "No transactions within 45 days.",
+    hint: String? = null
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Link to transaction") },
+        title = { Text(title) },
         text = {
             when {
                 candidates == null   -> Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) { CircularProgressIndicator() }
-                candidates.isEmpty() -> Text("No transactions within 45 days.")
-                else -> LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                candidates.isEmpty() -> Text(emptyText)
+                else -> Column {
+                if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
+                LazyColumn(Modifier.heightIn(max = 360.dp)) {
                     items(candidates, key = { it.id }) { c ->
                         Row(
                             Modifier.fillMaxWidth().clickable { onPick(c) }.padding(vertical = 8.dp),
@@ -131,6 +140,7 @@ fun LinkDialog(
                                 style = MaterialTheme.typography.bodyMedium)
                         }
                     }
+                }
                 }
             }
         },

@@ -1,0 +1,8 @@
+id: p3_icici_card_usd_spend_not_limit
+sender: AX-ICICIT-S
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 212
+account_tail: 8800
+---
+USD 2.12 spent using ICICI Bank Card XX8800 on 21-May-26 on EXAMPLESHOP. Avl Limit: INR 91,234.50. If not you, call 1800 2662.

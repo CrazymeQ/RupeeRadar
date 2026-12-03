@@ -26,16 +26,21 @@ object AmountExtractor {
      * Commas are part of Indian number format (1,23,456) — stripped before parse.
      */
     private val AMOUNT_REGEX = Regex(
-        """(?:Rs\.?|INR|₹)\s*([\d,]+(?:\.\d{1,2})?)""",
+        """(Rs\.?|INR|₹|USD|EUR|GBP|AED|SGD)\s*([\d,]+(?:\.\d{1,2})?)""",
         RegexOption.IGNORE_CASE
     )
+
+    private fun currencyOf(prefix: String): String = when (val p = prefix.uppercase().trimEnd('.')) {
+        "RS", "INR", "₹" -> "INR"
+        else -> p
+    }
 
     /**
      * Indicators that precede a *balance* amount — we skip these to avoid
      * returning the available balance instead of the transaction amount.
      */
     private val BALANCE_MARKER = Regex(
-        """(?i)(avl|available|avbl|closing|opening|curr)\s*bal""",
+        """(?i)(avl|available|avbl|closing|opening|curr)\s*(bal|limit|lmt|credit\s*limit)|credit\s*limit""",
         RegexOption.IGNORE_CASE
     )
 
@@ -48,17 +53,19 @@ object AmountExtractor {
             val lookBehind = body.substring(maxOf(0, match.range.first - 30), match.range.first)
             if (BALANCE_MARKER.containsMatchIn(lookBehind)) continue
 
-            val paise = Money.parseToPaise(match.groupValues[1]) ?: continue
+            val paise = Money.parseToPaise(match.groupValues[2]) ?: continue
             if (paise <= 0L) continue
 
-            return AmountResult(amountPaise = paise, currency = "INR")
+            // Foreign-currency spends ("USD 2.12 spent") keep their own currency;
+            // the pipeline sends them to Needs review.
+            return AmountResult(amountPaise = paise, currency = currencyOf(match.groupValues[1]))
         }
 
         // Fallback: if every match was preceded by a balance marker (unusual),
         // return the first valid amount.
         for (match in matches) {
-            val paise = Money.parseToPaise(match.groupValues[1]) ?: continue
-            if (paise > 0L) return AmountResult(paise, "INR")
+            val paise = Money.parseToPaise(match.groupValues[2]) ?: continue
+            if (paise > 0L) return AmountResult(paise, currencyOf(match.groupValues[1]))
         }
 
         return null

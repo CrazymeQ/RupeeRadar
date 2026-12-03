@@ -1,0 +1,10 @@
+id: p3_icici_cred_club_payment
+sender: AX-ICICIT-S
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 642050
+account_tail: 701
+ref_no: 401234567890
+kind: CC_BILL_PAYMENT
+---
+ICICI Bank Acct XX701 debited for Rs 6420.50 on 13-Jun-26; CRED Club credited. UPI:401234567890. Call 18002662 for dispute. SMS BLOCK 701 to 9215676766.

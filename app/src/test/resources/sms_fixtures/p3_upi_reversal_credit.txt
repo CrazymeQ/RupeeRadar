@@ -1,0 +1,9 @@
+id: p3_upi_reversal_credit
+sender: JD-HDFCBK
+expect: SUCCESS
+direction: CREDIT
+amount_paise: 45000
+kind: REFUND
+failure: REVERSED
+---
+Rs.450.00 credited to A/c XX4321 on 05-07-26. Reversal of UPI txn Ref No 401234567897 - HDFC Bank

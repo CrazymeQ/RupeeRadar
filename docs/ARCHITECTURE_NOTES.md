@@ -150,3 +150,12 @@ back to plain prefs), `AppLockPrefs`, `BiometricHelper`. Manifest has no INTERNE
 - **Learning + undo**: `LearnCategoryUseCase` (preview / setCategory / undo / reapply) behind `ui/common/CategoryChangeFlow` + `LearnRuleSheet`.
 - **Editing**: `TransactionEditor` (save, split via pure `SplitRules`, exclude, type, recurring, link, delete/restore) used by `TransactionEditSheet` + `EditDialogs` and the multi-select bar.
 - **One-time setup**: `MerchantSetup` (prefs `merchant_setup`), run from `AppContainer.seedIfEmpty` before the SMS backfill.
+
+## 6. After Phase 3 (linking, dedup, cards — schema v3)
+
+- **Capture order** (`TransactionIngestionPipeline`): ignored message? → statement SMS (`StatementParser` → `CardRepository.saveStatement`) → parse (refund notices rejected) → merchant → categorise → same message text ±2 min → `LinkRules.duplicateOf` (refNo / SMS+notification ±2 min, exactly one) → insert → `Linker.afterInsert`.
+- **Linking**: pure `TxnKindDetector` + `LinkRules` + `LinkPass` (in memory, idempotent, skips `isUserEdited`); `Linker` loads rows (±60 d) and writes changes. History: `Linker.runHistoryOnce` (prefs `linker`), and `runAll` after each SMS backfill and after "is my account".
+- **Owned accounts** = `accounts` with ≥3-digit last4, not hidden. ICICI masks to 3 digits ("XX701"); `AccountTailExtractor` accepts 3 digits only after an X/* mask; `LinkRules.isOwnedTail` compares suffixes.
+- **Deleted stays deleted**: `TransactionEditor.delete` writes `ignored_messages` (sha256 of source|sender|body); restore removes it; backup v5 carries it.
+- **Cards**: `CardRepository` (settings, statements; fills billing/due day from the first statement), `BillingCycle` (statement day inclusive; short months clamp), `CardSummary` (bank-view ledger: posted card debits − card credits; payments = CC_BILL_PAYMENT credits until the next cycle end; bank total = statement SMS within ±5 d of cycle end), `StatementPdf` (`PdfDocument`), `ShareFile`. The card ledger is the bank's view of the account, NOT a spend total — spend still comes only from `spend_view`.
+

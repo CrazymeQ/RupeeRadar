@@ -42,6 +42,7 @@ class SmsBackfillWorker(
             val backfill  = SmsBackfill(
                 context              = applicationContext,
                 pipeline             = container.ingestionPipeline,
+                linker               = container.linker,
                 learnCategoryUseCase = container.learnCategoryUseCase
             )
             val result = backfill.run()

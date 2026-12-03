@@ -1,0 +1,8 @@
+id: p3_paytm_wallet_topup
+sender: VM-HDFCBK
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 50000
+kind: TRANSFER
+---
+Rs.500.00 debited from A/c XX4321 on 02-07-26 to add money to Paytm Wallet. UPI Ref No 401234567893.

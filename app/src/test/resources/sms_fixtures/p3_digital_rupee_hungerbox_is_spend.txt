@@ -1,0 +1,9 @@
+id: p3_digital_rupee_hungerbox_is_spend
+sender: AX-ICICIT-S
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 9000
+kind: -
+ref_no: 401234567896
+---
+Digital Rupee Wallet XXXXzABCDe debited Rs 90.00 on 14-05-26. Credited to HungerBox. UPI Ref No. 401234567896. Call 18002662 for disputes-ICICI Bank

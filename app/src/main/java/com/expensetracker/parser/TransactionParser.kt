@@ -30,7 +30,7 @@ class TransactionParser {
 
     companion object {
         /** Regex that detects the presence of any currency token. */
-        private val HAS_CURRENCY = Regex("""(?:Rs\.?|INR|₹)""", RegexOption.IGNORE_CASE)
+        private val HAS_CURRENCY = Regex("""(?:Rs\.?|INR|₹|\b(?:USD|EUR|GBP|AED|SGD)\b)""", RegexOption.IGNORE_CASE)
 
         private const val CONFIDENCE_FULL          = 1.0f
         private const val CONFIDENCE_PENALTY_MERCHANT = 0.3f
@@ -67,6 +67,9 @@ class TransactionParser {
             return ParseResult.Rejected("OTP or promotional message")
         }
         val isExpense = direction == DirectionClassifier.Direction.DEBIT
+        if (TxnKindDetector.isRefundNotice(body)) {
+            return ParseResult.Rejected("refund notice (money not moved yet)")
+        }
 
         // ── Step 4: Merchant ──────────────────────────────────────────────────
         val merchant = MerchantExtractor.extract(body)
@@ -111,7 +114,8 @@ class TransactionParser {
                 confidence  = confidence,
                 needsReview = needsReview,
                 isExpense   = isExpense,
-                hash        = hash
+                hash        = hash,
+                refNo       = RefNoExtractor.extract(body)
             )
         )
     }

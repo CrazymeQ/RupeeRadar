@@ -13,6 +13,15 @@ class AccountRepository(private val dao: AccountDao) {
 
     suspend fun upsertAll(accounts: List<AccountEntity>) = dao.upsertAll(accounts)
 
+    suspend fun update(account: AccountEntity) = dao.upsertAll(listOf(account))
+
+    /** Accounts with real digits: the user's own, for self-transfer detection. */
+    suspend fun owned(): List<AccountEntity> = dao.getAllSync().filter { it.last4.length >= 3 && !it.isHidden }
+
+    /** "It's my account": add (institution, last4) as an owned account. */
+    suspend fun addOwned(sender: String?, tail: String): Long =
+        dao.findOrCreate(AccountIdentity.institution(sender), tail, com.expensetracker.data.db.AccountKind.SAVINGS)
+
     /**
      * Account id for a captured message, creating the account on first sight.
      * Null when the message carries no account digits.

@@ -7,6 +7,18 @@ import com.expensetracker.data.db.TxnType
 /** User-facing labels. Pure — unit-tested in LabelsTest. */
 object Labels {
 
+    /**
+     * Grey badge text for rows that don't count as spend / income, or null for
+     * ordinary rows. Status wins (a failed payment never counts, whatever its type).
+     */
+    fun badge(t: TxnType, status: com.expensetracker.data.db.TxnStatus): String? = when {
+        status == com.expensetracker.data.db.TxnStatus.FAILED   -> "Failed"
+        status == com.expensetracker.data.db.TxnStatus.REVERSED -> "Reversed"
+        t == TxnType.EXPENSE || t == TxnType.INCOME -> null
+        t == TxnType.CC_BILL_PAYMENT -> "Card payment"
+        else -> type(t)
+    }
+
     fun type(t: TxnType): String = when (t) {
         TxnType.EXPENSE         -> "Expense"
         TxnType.INCOME          -> "Income"

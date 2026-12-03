@@ -14,6 +14,8 @@ import com.expensetracker.AppLog
  *  2 — money in paise, transaction type/direction/status/linking columns,
  *       accounts, merchant_rules, merchant_aliases, recurring, spend_view
  *       ([Migrations.MIGRATION_1_2])
+ *  3 — ignored_messages, card_statements; junk "null" account tails cleared
+ *       ([Migrations.MIGRATION_2_3])
  *
  * Schema JSON files are exported to app/schemas/ for migration testing.
  */
@@ -26,10 +28,12 @@ import com.expensetracker.AppLog
         AccountEntity::class,
         MerchantRuleEntity::class,
         MerchantAliasEntity::class,
-        RecurringEntity::class
+        RecurringEntity::class,
+        IgnoredMessageEntity::class,
+        CardStatementEntity::class
     ],
     views = [SpendView::class],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class ExpenseDatabase : RoomDatabase() {
@@ -43,6 +47,8 @@ abstract class ExpenseDatabase : RoomDatabase() {
     abstract fun merchantRuleDao(): MerchantRuleDao
     abstract fun merchantAliasDao(): MerchantAliasDao
     abstract fun recurringDao(): RecurringDao
+    abstract fun ignoredMessageDao(): IgnoredMessageDao
+    abstract fun cardStatementDao(): CardStatementDao
 
     companion object {
         private const val TAG = "ExpenseDatabase"

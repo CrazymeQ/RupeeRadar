@@ -1,0 +1,5 @@
+id: p3_reject_refund_initiated_swiggy
+sender: VM-SWIGGY
+expect: REJECTED
+---
+Refund of Rs 55 has been initiated for Swiggy order 123456789012. Updated balance should reflect in 4-7 days. https://example.com/refunds

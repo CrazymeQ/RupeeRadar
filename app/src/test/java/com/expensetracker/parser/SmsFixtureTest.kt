@@ -22,6 +22,10 @@ import java.io.File
  * amount_paise: 50000         # integer paise           (SUCCESS only)
  * merchant_contains: Swiggy   # optional, case-insensitive
  * account_tail: 4321          # optional
+ * ref_no: 401234567890       # optional; "-" = must be null
+ * kind: CC_BILL_PAYMENT       # optional TxnKindDetector type; "-" = no override
+ * failure: FAILED             # optional FAILED | REVERSED; "-" = none
+ * counterpart_tail: 123       # optional; own-account transfer "& Acct XX123 credited"
  * known_gap: reason           # optional — skipped, documents a parser gap
  * ---
  * <message body, may span several lines>
@@ -72,6 +76,19 @@ class SmsFixtureTest(private val fixture: SmsFixture) {
         fixture.accountTail?.let { tail ->
             assertEquals("[${fixture.id}] account tail", tail, tx.accountTail)
         }
+        fixture.refNo?.let { ref ->
+            assertEquals("[${fixture.id}] ref no", ref.takeIf { it != "-" }, tx.refNo)
+        }
+        val d = TxnKindDetector.detect(tx.rawBody, tx.isExpense)
+        fixture.kind?.let { k ->
+            assertEquals("[${fixture.id}] kind", k.takeIf { it != "-" }, d.type?.name)
+        }
+        fixture.failure?.let { f ->
+            assertEquals("[${fixture.id}] failure", f.takeIf { it != "-" }, d.failure?.name)
+        }
+        fixture.counterpartTail?.let { c ->
+            assertEquals("[${fixture.id}] counterpart tail", c, d.counterpartTail)
+        }
     }
 
     companion object {
@@ -103,7 +120,11 @@ data class SmsFixture(
     val merchantContains: String?,
     val accountTail: String?,
     val knownGap: String?,
-    val body: String
+    val body: String,
+    val refNo: String? = null,
+    val kind: String? = null,
+    val failure: String? = null,
+    val counterpartTail: String? = null
 ) {
     override fun toString() = id
 
@@ -141,7 +162,11 @@ data class SmsFixture(
                 merchantContains = headers["merchant_contains"],
                 accountTail      = headers["account_tail"],
                 knownGap         = headers["known_gap"],
-                body             = body
+                body             = body,
+                refNo            = headers["ref_no"],
+                kind             = headers["kind"],
+                failure          = headers["failure"],
+                counterpartTail  = headers["counterpart_tail"]
             )
         }
     }

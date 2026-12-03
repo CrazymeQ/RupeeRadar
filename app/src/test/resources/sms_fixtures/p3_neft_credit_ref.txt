@@ -1,0 +1,9 @@
+id: p3_neft_credit_ref
+sender: AD-CENTBK-T
+expect: SUCCESS
+direction: CREDIT
+amount_paise: 35400
+kind: -
+ref_no: IDFB0000M0000000
+---
+Rs.           354.000 credited to your A/c        3XXXXX9999 on 25/06/2026 through NEFT vide Ref No./XUTR/IDFB0000M0000000 By.ACMECORP FINANCIAL SERVICES LIMITED   -CBoI

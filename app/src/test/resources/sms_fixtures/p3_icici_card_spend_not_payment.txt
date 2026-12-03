@@ -1,0 +1,9 @@
+id: p3_icici_card_spend_not_payment
+sender: AX-ICICIT-S
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 249600
+account_tail: 8800
+kind: -
+---
+INR 2,496.00 spent using ICICI Bank Card XX8800 on 28-Jun-26 on AMAZON PAY IN B. Avl Limit: INR 1,20,000.00. If not you, call 18002662.

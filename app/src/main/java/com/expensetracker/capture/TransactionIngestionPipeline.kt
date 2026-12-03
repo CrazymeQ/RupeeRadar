@@ -1,5 +1,11 @@
 package com.expensetracker.capture
 
+import com.expensetracker.data.db.IgnoredMessageDao
+import com.expensetracker.data.repo.CardRepository
+import com.expensetracker.data.usecase.LinkRules
+import com.expensetracker.data.usecase.Linker
+import com.expensetracker.parser.HashComputer
+import com.expensetracker.parser.StatementParser
 import com.expensetracker.AppLog
 import com.expensetracker.data.repo.AccountRepository
 import com.expensetracker.data.repo.MerchantRepository
@@ -19,8 +25,11 @@ import com.expensetracker.sms.ExpenseCategorizer
  *  2. MerchantNormalizer       — merchant key, display name, person-to-person flag
  *  3. CategoryDecider          — user merchant rule → alias/dictionary → body
  *                                keywords → ML (≥ 0.6, else Needs review)
- *  4. Fuzzy dedup              — reject SMS/notification pair for one payment (±5 min)
+ *  0. Skip messages the user deleted; store card statement SMS separately
+ *  4. Dedup (LinkRules)        — same message text; same refNo; else SMS/notification
+ *                                pair within ±2 min with exactly one candidate
  *  5. Account + DB insert      — deduplicated via UNIQUE hash index
+ *  6. Linker                   — transfer / card payment / refund / failure links
  *
  * Used by [SmsReceiver], [ExpenseNotificationListener], and [SmsBackfillWorker].
  */
@@ -28,7 +37,10 @@ class TransactionIngestionPipeline(
     private val transactionRepository: TransactionRepository,
     private val accountRepository: AccountRepository,
     private val merchantRepository: MerchantRepository,
-    private val expenseCategorizer: ExpenseCategorizer
+    private val expenseCategorizer: ExpenseCategorizer,
+    private val linker: Linker,
+    private val cardRepository: CardRepository,
+    private val ignoredMessageDao: IgnoredMessageDao
 ) {
 
     companion object {
@@ -41,8 +53,20 @@ class TransactionIngestionPipeline(
         body: String,
         sender: String?,
         timestamp: Long,
-        source: String
+        source: String,
+        /** False during the bulk history scan, which links everything once at the end. */
+        link: Boolean = true
     ): IngestResult {
+
+        // ── Step 0: deleted by the user / card statement ─────────────────────
+        if (ignoredMessageDao.isIgnored(HashComputer.messageHash(source, sender, body))) {
+            return IngestResult.Rejected("deleted by user")
+        }
+        StatementParser.parse(body)?.let { statement ->
+            cardRepository.saveStatement(source, sender, body, timestamp, statement)
+            AppLog.d(TAG, "[$source] Card statement stored")
+            return IngestResult.Rejected("card statement")
+        }
 
         // ── Step 1: Parse ─────────────────────────────────────────────────────
         val parseResult = parser.parse(body, sender, timestamp, source)
@@ -65,17 +89,16 @@ class TransactionIngestionPipeline(
             return IngestResult.Duplicate
         }
 
-        // ── Step 4: Fuzzy near-duplicate check ────────────────────────────────
-        if (transactionRepository.hasFuzzyDuplicate(
-                amountPaise = candidate.amountPaise,
-                occurredAt  = candidate.occurredAt,
-                direction   = candidate.direction,
-                accountTail = candidate.accountTail,
-                source      = candidate.rawSource,
-                sender      = candidate.rawSender
-            )
-        ) {
-            AppLog.d(TAG, "Fuzzy duplicate dropped (±5 min, same amount/account, other source)")
+        // ── Step 4b: Same payment reported twice (refNo, or SMS + notification) ─
+        val nearby = transactionRepository.inWindow(
+            candidate.occurredAt - LinkRules.DEDUP_WINDOW, candidate.occurredAt + LinkRules.DEDUP_WINDOW
+        ) + (candidate.refNo?.let { transactionRepository.findByRefNo(it) } ?: emptyList())
+        val incoming = LinkRules.Incoming(
+            candidate.amountPaise, candidate.direction, candidate.occurredAt,
+            candidate.accountTail, candidate.rawSource, candidate.refNo
+        )
+        if (LinkRules.duplicateOf(incoming, nearby.distinctBy { it.id }) != null) {
+            AppLog.d(TAG, "Duplicate dropped (same ref no, or SMS/notification pair ±2 min)")
             return IngestResult.Duplicate
         }
 
@@ -86,13 +109,14 @@ class TransactionIngestionPipeline(
             merchant    = merchant.displayName ?: candidate.merchant,
             merchantKey = merchant.key,
             confidence  = decision.confidence,
-            needsReview = decision.needsReview || decision.categoryId == null,
+            needsReview = decision.needsReview || decision.categoryId == null || candidate.currency != "INR",
             type        = decision.type ?: base.type
         )
         val id = transactionRepository.insert(entity)
 
         return if (id > 0) {
             if (rule != null) merchantRepository.recordHit(rule.id)
+            if (link) linker.afterInsert(id)
             AppLog.d(TAG, "Inserted id=$id amountPaise=${candidate.amountPaise} merchant=${candidate.merchant}")
             IngestResult.Inserted(id)
         } else {

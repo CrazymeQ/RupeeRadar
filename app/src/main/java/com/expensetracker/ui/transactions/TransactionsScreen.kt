@@ -199,6 +199,8 @@ fun TransactionsScreen(
             splitChildren      = state.childrenByParent[tx.id].orEmpty(),
             linkedTx           = linked,
             loadLinkCandidates = { vm.linkCandidates(tx) },
+            loadDuplicateCandidates = { vm.duplicateCandidates(tx) },
+            onMarkDuplicate    = { other -> vm.mergeDuplicate(tx, other) },
             onSave             = { edited -> vm.save(tx, edited); sheetTxId = null },
             onSplit            = { parts -> vm.split(tx, parts) },
             onRemoveSplit      = { vm.removeSplit(tx) },
@@ -264,6 +266,7 @@ private fun TxListItem(
     onLongClick: () -> Unit
 ) {
     val ui = if (category != null) categoryUi(category.iconKey, category.colorHex) else null
+    val badge = Labels.badge(tx.type, tx.status)
     Row(
         modifier          = Modifier
             .fillMaxWidth()
@@ -289,14 +292,17 @@ private fun TxListItem(
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(
-                tx.merchant ?: "Unknown",
-                style    = MaterialTheme.typography.bodyMedium,
-                maxLines = 1
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    tx.merchant ?: "Unknown",
+                    style    = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (badge != null) com.expensetracker.ui.common.TypeBadge(badge)
+            }
             val extra = listOfNotNull(
                 if (splitCount > 0) "Split ·$splitCount" else null,
-                if (tx.type != TxnType.EXPENSE && tx.type != TxnType.INCOME) Labels.type(tx.type) else null,
                 if (tx.excludeFromStats) "Excluded" else null
             ).joinToString(" · ")
             Text(
@@ -312,8 +318,11 @@ private fun TxListItem(
                 text       = (if (tx.isDebit) "- " else "+ ") + FormatUtils.formatInr(tx.amountPaise),
                 style      = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
-                color      = if (tx.isDebit) MaterialTheme.colorScheme.error
-                             else MaterialTheme.colorScheme.tertiary
+                color      = when {
+                    badge != null -> MaterialTheme.colorScheme.onSurfaceVariant      // neutral: not spend/income
+                    tx.isDebit    -> MaterialTheme.colorScheme.error
+                    else          -> MaterialTheme.colorScheme.tertiary
+                }
             )
             Text(
                 text  = FormatUtils.formatTime(tx.occurredAt),

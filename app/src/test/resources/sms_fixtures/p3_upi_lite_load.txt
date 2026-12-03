@@ -1,0 +1,8 @@
+id: p3_upi_lite_load
+sender: JD-SBIUPI
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 200000
+kind: TRANSFER
+---
+Rs.2000.00 debited from A/c XX4321 on 03-07-26 for UPI Lite top-up. Ref No 401234567894.

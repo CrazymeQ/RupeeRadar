@@ -1,0 +1,10 @@
+id: p3_icici_upi_credit_from_person
+sender: AX-ICICIT-S
+expect: SUCCESS
+direction: CREDIT
+amount_paise: 52100
+account_tail: 701
+ref_no: 401234567810
+kind: -
+---
+Dear Customer, Acct XX701 is credited with Rs 521.00 on 22-Jun-26 from RAVI KUMAR. UPI:401234567810-ICICI Bank.

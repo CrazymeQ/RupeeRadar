@@ -65,7 +65,8 @@ class BackupManager(
     private val budgetRepo: BudgetRepository,
     private val accountRepo: AccountRepository,
     private val merchantRepo: MerchantRepository,
-    private val merchantSetup: MerchantSetup
+    private val merchantSetup: MerchantSetup,
+    private val ignoredMessageDao: com.expensetracker.data.db.IgnoredMessageDao
 ) {
 
     companion object {
@@ -80,8 +81,9 @@ class BackupManager(
         /**
          * 3 — paise amounts + v2 transaction fields + accounts (2 = rupees, still restorable)
          * 4 — `merchant_rules` replaces `rules`; old `rules` are converted on restore
+         * 5 — `ignored_messages`: deleted messages stay deleted after restore + re-scan
          */
-        private const val VERSION   = 4
+        private const val VERSION   = 5
     }
 
     sealed class BackupResult {
@@ -192,6 +194,7 @@ class BackupManager(
             put("budgets",      JSONArray().apply { budgets.forEach { put(budgetToJson(it)) } })
             put("accounts",     JSONArray().apply { accounts.forEach { put(accountToJson(it)) } })
             put("settings",     buildSettings())
+            put("ignored_messages", JSONArray().apply { ignoredMessageDao.getAll().forEach { put(it.messageHash) } })
         }.toString()
     }
 
@@ -222,6 +225,12 @@ class BackupManager(
 
         for (i in 0 until budgetArray.length()) {
             runCatching { budgetRepo.upsert(jsonToBudget(budgetArray.getJSONObject(i))) }
+        }
+
+        root.optJSONArray("ignored_messages")?.let { arr ->
+            val now = System.currentTimeMillis()
+            runCatching { ignoredMessageDao.insertAll((0 until arr.length()).map {
+                com.expensetracker.data.db.IgnoredMessageEntity(arr.getString(it), now) }) }
         }
 
         // ── Settings (optional — added in v2) ─────────────────────────────────

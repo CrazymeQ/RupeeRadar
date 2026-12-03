@@ -1,0 +1,10 @@
+id: p3_icici_upi_payee_no_counterpart
+sender: AX-ICICIT-S
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 6800
+ref_no: 401234567890
+kind: -
+failure: -
+---
+ICICI Bank Acct XX701 debited for Rs 68.00 on 28-Jun-26; RAVI KUMAR credited. UPI:401234567890. Call 18002662 for dispute. SMS BLOCK 701 to 9215676766.

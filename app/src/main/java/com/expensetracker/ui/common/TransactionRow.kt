@@ -47,6 +47,8 @@ fun TransactionRow(
     isExpense: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Grey badge for transfers / card payments / refunds; amount turns neutral. */
+    badge: String? = null,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -76,12 +78,16 @@ fun TransactionRow(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Text(
-                text  = merchant,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text  = merchant,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (badge != null) TypeBadge(badge)
+            }
             Text(
                 text  = categoryName,
                 style = MaterialTheme.typography.labelMedium,
@@ -97,7 +103,11 @@ fun TransactionRow(
             Text(
                 text  = if (isExpense) "- $amountInr" else "+ $amountInr",
                 style = RupeeText.amountLarge,
-                color = if (isExpense) SemDanger else SemSuccess,
+                color = when {
+                    badge != null -> MaterialTheme.colorScheme.onSurfaceVariant
+                    isExpense     -> SemDanger
+                    else          -> SemSuccess
+                },
             )
             Text(
                 text  = time,

@@ -33,6 +33,20 @@ class ReviewViewModel(app: Application) : AndroidViewModel(app) {
     fun assignCategory(transactionId: Long, categoryId: Long) =
         categoryChange.begin(listOf(transactionId), categoryId)
 
+    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val messages: SharedFlow<String> = _messages
+
+    /**
+     * "& Acct XX123 credited" — is XX123 the user's own account? Yes adds it
+     * as an owned account and re-links, so this and every other transfer to
+     * it become TRANSFER (not spending).
+     */
+    fun markOwnAccount(tx: TransactionEntity, tail: String) = viewModelScope.launch {
+        container.accountRepository.addOwned(tx.rawSender, tail)
+        val changed = container.linker.runAll()
+        _messages.emit("Account ••$tail added as yours · $changed transaction${if (changed == 1) "" else "s"} updated")
+    }
+
     fun skipTransaction(id: Long) = viewModelScope.launch {
         // Clears needsReview without touching categoryId — transaction stays
         // uncategorised but won't re-appear in the review queue.

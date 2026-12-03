@@ -1,0 +1,9 @@
+id: p3_iwish_deposit_notification
+sender: com.example.bank
+source: NOTIFICATION
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 1000000
+kind: INVESTMENT
+---
+Expense of ₹10000.0 paid to Iwish Icici

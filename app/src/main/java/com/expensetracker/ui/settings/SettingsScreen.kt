@@ -103,6 +103,16 @@ fun SettingsScreen(
             )
         }
 
+        item { SectionHeader("Cards") }
+        item {
+            SettingsItem(
+                icon    = Icons.Filled.CreditCard,
+                title   = "Credit cards",
+                summary = "Statement day, due day, limit · statements",
+                onClick = { onNavigate(AppDestination.Cards) }
+            )
+        }
+
         item { SectionHeader("Data Sources") }
         item {
             SettingsItem(

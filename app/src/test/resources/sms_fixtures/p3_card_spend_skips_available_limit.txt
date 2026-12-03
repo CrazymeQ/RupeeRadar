@@ -1,0 +1,7 @@
+id: p3_card_spend_skips_available_limit
+sender: AX-ICICIT-S
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 61235
+---
+Avl Limit: INR 1,20,000.00 for Card XX8800. INR 612.35 spent using ICICI Bank Card XX8800 on 18-Jun-26 on AVENUE SUPERMAR.

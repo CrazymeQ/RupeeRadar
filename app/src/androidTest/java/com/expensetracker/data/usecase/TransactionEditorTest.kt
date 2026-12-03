@@ -27,7 +27,7 @@ class TransactionEditorTest {
     @Before fun setUp() {
         db     = ExpenseDatabase.buildInMemory(ApplicationProvider.getApplicationContext())
         repo   = TransactionRepository(db.transactionDao())
-        editor = TransactionEditor(repo, RecurringRepository(db.recurringDao()))
+        editor = TransactionEditor(repo, RecurringRepository(db.recurringDao()), db.ignoredMessageDao())
     }
 
     @After fun tearDown() = db.close()
@@ -72,6 +72,28 @@ class TransactionEditorTest {
         assertNull(repo.getById(p.id)); assertEquals(0L, spend())
         editor.restore(deleted)
         assertNotNull(repo.getById(p.id)); assertEquals(2, editor.children(p.id).size); assertEquals(100_000L, spend())
+    }
+
+    @Test fun deletedMessageIsIgnoredUntilRestored() = runTest {
+        val p = add()
+        val hash = com.expensetracker.parser.HashComputer.messageHash("SMS", "HDFCBK", "b")
+        val deleted = editor.delete(listOf(p.id))
+        assertTrue(db.ignoredMessageDao().isIgnored(hash))
+        editor.restore(deleted)
+        assertFalse(db.ignoredMessageDao().isIgnored(hash))
+    }
+
+    @Test fun mergeDuplicate_keepsOneAndMovesLinks() = runTest {
+        val keep = add(hash = "k"); val dup = add(hash = "d")
+        val refund = repo.getById(repo.insert(dup.copy(id = 0, hash = "r", direction = Direction.CREDIT,
+            type = TxnType.REFUND, amountPaise = 10_000, linkedTxnId = dup.id)))!!
+        assertTrue(editor.duplicateCandidates(keep).any { it.id == dup.id })
+        val deleted = editor.mergeDuplicate(keep, dup)
+        assertNull(repo.getById(dup.id))
+        assertEquals(keep.id, repo.getById(refund.id)!!.linkedTxnId)
+        assertEquals(90_000L, spend())                          // 100k − linked 10k refund
+        editor.restore(deleted)
+        assertNotNull(repo.getById(dup.id))
     }
 
     @Test fun excludeAndType_markUserEdited() = runTest {

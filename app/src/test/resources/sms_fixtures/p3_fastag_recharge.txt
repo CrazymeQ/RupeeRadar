@@ -1,0 +1,8 @@
+id: p3_fastag_recharge
+sender: AX-ICICIT-S
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 100000
+kind: TRANSFER
+---
+Rs 1,000.00 debited from ICICI Bank Acct XX701 on 04-Jul-26 for FASTag recharge. Ref No 401234567895.

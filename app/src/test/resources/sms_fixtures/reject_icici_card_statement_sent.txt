@@ -1,0 +1,6 @@
+id: reject_icici_card_statement_sent
+sender: AX-ICICIT-S
+source: SMS
+expect: REJECTED
+---
+ICICI Bank Credit Card XX1234 Statement is sent to ab*****sh@example.com. Total of Rs 7,315.40 or minimum of Rs 420.00 is due by 21-JUN-26.

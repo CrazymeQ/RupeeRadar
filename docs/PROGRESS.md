@@ -28,3 +28,11 @@ Spec: `docs/IMPROVEMENTS_SPEC.md`. One phase per session; tick it and add 3–6 
 - [ ] **Phase 5 — Accuracy and capture**
 - [ ] **Phase 6 — Insights and organization**
 - [ ] **Phase 7 — Performance, size, polish**
+
+### Device fixes after Phase 2 (2026-12-03, OnePlus with real v1 data)
+- 60/60 instrumented tests pass on device (Moto edge 50 fusion). Real v1→v2 upgrade on OnePlus: integrity ok, old totals preserved exactly.
+- Bug: dedup hash includes parsed merchant, so improved parsing made the history re-scan re-insert ~763 old SMS. Fix: pipeline also skips identical message text within ±2 min (`hasSameMessage`); one-time `DuplicateCleanup` (pure `plan()`, unit-tested) removes existing copies, keeping user-edited/older rows.
+- Parser: ICICI "debited for Rs X on DATE; NAME credited" stored "Rs X" as merchant (312 rows). Extractor now rejects amount-like names; normalizer rejects junk ("APR", "Debit", "FD NO"). 2 SMS fixtures + 8 merchant fixtures. Startup re-extracts junk merchants on non-edited rows.
+- Old "Rs 139"-style rules (423 of 489) dropped during the rule move; 66 real ones kept.
+- Card "Statement is sent to…" SMS now rejected (fixture added).
+- Known, for Phase 3: own-account IMPS/RTGS and iWish deposits (~₹X) count as spend until self-transfer detection lands.

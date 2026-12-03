@@ -1,0 +1,10 @@
+id: icici_debited_for_amount_on_date_semicolon_merchant
+sender: AD-ICICIT-S
+source: SMS
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 71900
+merchant_contains: Eazy Diner
+account_tail: 1234
+---
+ICICI Bank Acct XX1234 debited for Rs 719.00 on 27-Jun-26; Eazy Diner Priv credited. UPI:401234567891. Call 18002662 for dispute. SMS BLOCK 701 to 9215676766.

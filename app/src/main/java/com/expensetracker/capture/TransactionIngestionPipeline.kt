@@ -59,6 +59,12 @@ class TransactionIngestionPipeline(
         val rule = merchant.key?.let { merchantRepository.findRule(it) }
         val decision = expenseCategorizer.categorize(candidate, merchant, rule?.categoryId)
 
+        // ── Step 4a: Same message already stored (robust to parser changes) ──
+        if (transactionRepository.hasSameMessage(candidate.rawBody, candidate.rawSource, candidate.occurredAt)) {
+            AppLog.d(TAG, "Duplicate dropped (same message text already stored)")
+            return IngestResult.Duplicate
+        }
+
         // ── Step 4: Fuzzy near-duplicate check ────────────────────────────────
         if (transactionRepository.hasFuzzyDuplicate(
                 amountPaise = candidate.amountPaise,

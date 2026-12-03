@@ -82,6 +82,7 @@ object DirectionClassifier {
         // NOTE: "available/closing balance" are deliberately NOT here — many
         // genuine debit alerts end with "Available Balance: Rs.X".
         "statement for", "your statement", "account statement",
+        "statement is sent to", "statement has been sent",
         "total outstanding", "outstanding amount",
         "total due", "amount due",
         // KYC / compliance

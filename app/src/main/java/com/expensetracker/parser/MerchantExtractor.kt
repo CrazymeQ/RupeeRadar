@@ -23,8 +23,13 @@ object MerchantExtractor {
     private val TRIVIAL = setOf(
         "account", "wallet", "upi", "imps", "neft", "rtgs",
         "transfer", "payment", "transaction", "balance", "avl", "avbl",
-        "your", "the", "this", "amount", "mandate", "rs", "inr"
+        "your", "the", "this", "amount", "mandate", "rs", "inr",
+        "debit", "credit", "debited", "credited", "dispute", "null", "na", "info",
+        "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec"
     )
+
+    /** "Rs 68", "Rs. 1,200.00", "INR 50", "₹99" — an amount, never a merchant. */
+    private val AMOUNT_LIKE = Regex("""(?i)^(?:rs\.?|inr|₹)\s*[\d,]*(?:\.\d+)?$""")
 
     // Sentinel suffixes that mark the end of a merchant token within a sentence
     private const val STOPS = """(?=\s+(?:on|via|from|ref|avl|avbl|upi|a/c|acct|rs\b|inr\b|Avbl)|\.|,|;|\s*${'$'})"""
@@ -127,6 +132,8 @@ object MerchantExtractor {
         if (name.lowercase() in TRIVIAL) return false
         // Reject pure-digit strings (e.g. reference numbers)
         if (name.all { it.isDigit() || it == ',' || it == '.' }) return false
+        // Reject amounts: "debited for Rs 68.00 on …; NAME credited" must fall through to NAME
+        if (AMOUNT_LIKE.matches(name.trim())) return false
         return true
     }
 

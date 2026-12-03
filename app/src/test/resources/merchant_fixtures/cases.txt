@@ -53,3 +53,12 @@ SAI MEDICAL CENTRE | Rs.90 paid to SAI MEDICAL CENTRE | sai medical centre | fal
  | Rs.500 debited from a/c XX1234 | - | false
 UPI | Rs.500 UPI txn | - | false
 XX1234 | Rs.500 debited | - | false
+# ── old-parser junk merchants (from real v1 data) → no key ──
+Rs 139 | Acct debited for Rs 139.00 on 01-Jan-26 | - | false
+Rs 22000 | debited for Rs 22000 | - | false
+APR | Rs.50 debited on 05-APR-26 | - | false
+Debit | Rs.50 debit | - | false
+FD NO | Rs.5000 FD NO 3 | - | false
+f.avl bal Rs | Rs.20 f.avl bal Rs 100 | - | false
+null | Rs.20 | - | false
+to RD Ac No 3 | Rs.2000 to RD Ac No 3 | - | false

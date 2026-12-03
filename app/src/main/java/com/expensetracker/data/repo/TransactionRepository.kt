@@ -115,4 +115,11 @@ class TransactionRepository(private val dao: TransactionDao) {
         source      = source,
         sender      = sender
     ) > 0
+
+    /** True if this exact message text is already stored within ±[windowMs]. */
+    suspend fun hasSameMessage(body: String, source: String, occurredAt: Long, windowMs: Long = 2 * 60 * 1000L): Boolean =
+        dao.countSameMessage(body, source, occurredAt - windowMs, occurredAt + windowMs) > 0
+
+    suspend fun sameMessagePairs() = dao.sameMessagePairs()
+    suspend fun repointLinks(from: Long, to: Long) = dao.repointLinks(from, to)
 }

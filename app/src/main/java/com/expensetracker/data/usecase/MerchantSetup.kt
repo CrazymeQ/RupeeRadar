@@ -7,14 +7,17 @@ import com.expensetracker.data.repo.MerchantRepository
 import com.expensetracker.data.repo.RuleRepository
 import com.expensetracker.data.repo.TransactionRepository
 import com.expensetracker.parser.MerchantAliases
+import com.expensetracker.parser.MerchantExtractor
+import com.expensetracker.parser.MerchantNormalizer
 
 /**
  * Phase 2 one-time data setup, run on every launch but gated by flags:
  *  - seed `merchant_aliases` from assets (re-seeds when [MerchantAliases.ASSET_VERSION] bumps);
  *  - move USER_TAUGHT merchant rules from v1 `category_rules` into `merchant_rules`
  *    (pattern → merchant key) and delete every `category_rules` row, retiring RuleSeed;
- *  - fill `merchant_key` on existing transactions. Category, type and
- *    user-edited rows are left as they are — only the key is added.
+ *  - fill `merchant_key` on existing transactions (re-extracting junk merchants
+ *    like "Rs 68" from the message). Category, type and user-edited rows are
+ *    left as they are.
  * No schema change, so no Room migration.
  */
 class MerchantSetup(
@@ -43,14 +46,28 @@ class MerchantSetup(
         }
     }
 
-    /** Sets merchant_key on rows that lack one (existing data, old backups). */
+    /**
+     * Sets merchant_key on rows that lack one (existing data, old backups).
+     * Rows whose stored merchant is parser junk ("Rs 68", "APR", "Debit") and
+     * that the user never edited get the merchant re-extracted from the
+     * original message first. Only merchant + key change; category is untouched.
+     */
     suspend fun backfillMerchantKeys() {
         val rows = transactionRepository.getWithoutMerchantKey()
+        var repaired = 0
         rows.forEach { tx ->
-            val key = merchantRepository.normalize(tx.merchant, tx.rawBody).key
-            if (key != null) transactionRepository.setMerchantKey(tx.id, key)
+            val junk = !tx.isUserEdited && MerchantNormalizer.cleanText(tx.merchant) == null
+            val fresh = if (junk) MerchantExtractor.extract(tx.rawBody) else null
+            if (fresh != null) {
+                val norm = merchantRepository.normalize(fresh, tx.rawBody)
+                transactionRepository.update(tx.copy(merchant = norm.displayName ?: fresh, merchantKey = norm.key))
+                repaired++
+            } else {
+                val key = merchantRepository.normalize(tx.merchant, tx.rawBody).key
+                if (key != null) transactionRepository.setMerchantKey(tx.id, key)
+            }
         }
-        AppLog.d(TAG, "Backfilled merchant_key on ${rows.size} rows")
+        AppLog.d(TAG, "Backfilled merchant_key on ${rows.size} rows, re-extracted $repaired junk merchants")
     }
 
     /** Converts v1 rules (also used when restoring an old backup). Returns rules created. */
@@ -60,7 +77,9 @@ class MerchantSetup(
             if (r.source != CategoryRuleEntity.SOURCE_USER_TAUGHT) continue
             if (r.matchType != CategoryRuleEntity.TYPE_MERCHANT_CONTAINS &&
                 r.matchType != CategoryRuleEntity.TYPE_MERCHANT_EXACT) continue
+            // Drop amount-based / junk rules ("Rs 139", "APR", "Debit"): no usable key.
             val key = merchantRepository.normalize(r.pattern, null).key ?: continue
+            if (key.length < 3) continue
             if (merchantRepository.findRule(key) == null) {
                 merchantRepository.upsertRule(key, r.categoryId)
                 n++

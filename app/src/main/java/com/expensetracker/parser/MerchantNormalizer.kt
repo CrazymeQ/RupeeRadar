@@ -54,6 +54,9 @@ object MerchantNormalizer {
         "yesb", "hdfc", "hdfcbank", "icic", "icici", "sbin", "sbi", "utib", "axis", "kkbk", "kotak",
         "pytm", "ybl", "axl", "ibl", "okaxis", "oksbi", "okhdfcbank", "okicici", "apl", "axb",
         "barb", "pnb", "punb", "idfb", "indb", "fdrl", "airp", "jupiteraxis",
+        // amounts / balances / dates / account words
+        "rs", "inr", "avl", "avbl", "bal", "balance", "no", "ac", "acct", "to", "for",
+        "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec",
         // legal suffixes
         "pvt", "ltd", "private", "limited", "india", "technologies", "technology", "media",
         "llp", "inc", "pvtltd", "co"
@@ -63,6 +66,12 @@ object MerchantNormalizer {
         "bangalore", "bengaluru", "mumbai", "delhi", "new delhi", "gurgaon", "gurugram", "noida",
         "pune", "hyderabad", "chennai", "kolkata", "ahmedabad", "jaipur", "lucknow", "chandigarh",
         "indore", "kochi", "thane", "navi mumbai"
+    )
+
+    /** Results that name no merchant at all (old parser leftovers like "Debit", "FD NO"). */
+    private val GENERIC_ONLY = setOf(
+        "debit", "credit", "debited", "credited", "dispute", "null", "na", "unknown", "info",
+        "fd", "rd", "card", "account", "bank", "f", "sh"
     )
 
     /** Words that mark a business, so the name is not a person. */
@@ -139,8 +148,9 @@ object MerchantNormalizer {
             if (s.endsWith(" $city")) s = s.removeSuffix(" $city").trim()
         }
         val tokens = s.split(' ').filter { it.isNotEmpty() && it !in TEXT_NOISE }
-        val out = tokens.joinToString(" ").replace(Regex("""\s+"""), " ").trim()
-        return out.takeIf { it.length >= 2 && !it.all(Char::isDigit) }
+        val out = tokens.filter { !it.all(Char::isDigit) }
+            .joinToString(" ").replace(Regex("""\s+"""), " ").trim()
+        return out.takeIf { it.length >= 2 && it !in GENERIC_ONLY }
     }
 
     private fun resolveAlias(candidate: String, aliases: Map<String, String>): String {

@@ -193,4 +193,36 @@ interface TransactionDao {
         source: String,
         sender: String?
     ): Int
+
+    // ── Same-message dedup (independent of how the merchant was parsed) ──────
+
+    /** Rows holding this exact message text within the window. */
+    @Query("""
+        SELECT COUNT(*) FROM transactions
+        WHERE  raw_body = :body AND raw_source = :source
+          AND  occurred_at BETWEEN :fromMs AND :toMs AND parent_id IS NULL
+    """)
+    suspend fun countSameMessage(body: String, source: String, fromMs: Long, toMs: Long): Int
+
+    /** Pairs (older a, newer b) of SMS/notification rows with identical text, ≤2 min apart. */
+    @Query("""
+        SELECT a.id AS olderId, b.id AS newerId,
+               a.is_user_edited AS olderEdited, b.is_user_edited AS newerEdited
+        FROM   transactions a JOIN transactions b
+               ON a.id < b.id AND a.raw_body = b.raw_body AND a.raw_source = b.raw_source
+              AND abs(a.occurred_at - b.occurred_at) <= 120000
+        WHERE  a.parent_id IS NULL AND b.parent_id IS NULL
+          AND  a.raw_source IN ('SMS', 'NOTIFICATION')
+    """)
+    suspend fun sameMessagePairs(): List<SameMessagePair>
+
+    @Query("UPDATE transactions SET linked_txn_id = :to WHERE linked_txn_id = :from")
+    suspend fun repointLinks(from: Long, to: Long)
 }
+
+data class SameMessagePair(
+    val olderId: Long,
+    val newerId: Long,
+    val olderEdited: Boolean,
+    val newerEdited: Boolean
+)

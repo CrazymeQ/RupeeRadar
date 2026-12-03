@@ -67,6 +67,7 @@ class AppContainer(private val context: Context) {
 
     /** One-time alias seed, v1 rule move, merchant_key backfill. */
     val merchantSetup = MerchantSetup(context, merchantRepository, ruleRepository, transactionRepository)
+    val duplicateCleanup = com.expensetracker.data.usecase.DuplicateCleanup(context, transactionRepository)
 
     /** Full ingest pipeline used by SmsReceiver, NotificationListener, Backfill. */
     val ingestionPipeline = TransactionIngestionPipeline(
@@ -112,6 +113,7 @@ class AppContainer(private val context: Context) {
         if (categoryRepository.count() > 0) {
             seedMissingCategories()
             merchantSetup.run()
+            duplicateCleanup.runOnce()
             scheduleBackfill()
             return
         }
@@ -123,6 +125,7 @@ class AppContainer(private val context: Context) {
             seedMissingCategories()          // patch any newly-added system categories
             expenseCategorizer.invalidateCategoryCache()
             merchantSetup.run()
+            duplicateCleanup.runOnce()
             scheduleBackfill()
             return
         }
@@ -131,6 +134,7 @@ class AppContainer(private val context: Context) {
         val categoryIdMap = categoryRepository.seed(CategorySeed.categories)
         AppLog.d(TAG, "Seeded ${categoryIdMap.size} categories")
         merchantSetup.run()
+            duplicateCleanup.runOnce()
 
         scheduleBackfill()
     }

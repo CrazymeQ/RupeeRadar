@@ -24,7 +24,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /** Cash / manual entry: calculator keypad, recent categories, "same as last time" per merchant. */
-class AddTransactionViewModel(app: Application) : AndroidViewModel(app) {
+class AddTransactionViewModel(app: Application, saved: androidx.lifecycle.SavedStateHandle) : AndroidViewModel(app) {
 
     private val c = (app as ExpenseApp).container
     private val repo = c.transactionRepository
@@ -50,6 +50,11 @@ class AddTransactionViewModel(app: Application) : AndroidViewModel(app) {
 
     private var history: List<TransactionEntity> = emptyList()
     private var categoryTouched = false
+
+    init {
+        // Widget category chip: "+ Food" opens with Food picked.
+        saved.get<Long>("cat")?.takeIf { it > 0 }?.let { categoryId = it; categoryTouched = true }
+    }
 
     init {
         viewModelScope.launch {

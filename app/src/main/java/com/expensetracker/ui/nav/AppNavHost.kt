@@ -46,8 +46,14 @@ fun AppNavHost(pendingOpen: String? = null, onOpened: () -> Unit = {}) {
 
     // "+ Cash" from the widget / Quick Settings tile (only after onboarding).
     androidx.compose.runtime.LaunchedEffect(pendingOpen) {
-        if (pendingOpen == com.expensetracker.widget.CashEntry.OPEN_ADD_CASH && onboardingVm.isOnboardingDone) {
-            navController.navigate(AppDestination.AddTransaction.route) { launchSingleTop = true }
+        val entry = com.expensetracker.widget.CashEntry
+        if (pendingOpen != null && onboardingVm.isOnboardingDone) when {
+            pendingOpen == entry.OPEN_TRANSACTIONS ->
+                navController.navigate(AppDestination.Transactions.route) { launchSingleTop = true }
+            pendingOpen.startsWith(entry.OPEN_ADD_CASH) -> {
+                val cat = entry.categoryOf(pendingOpen)
+                navController.navigate(AppDestination.AddTransaction.route + (cat?.let { "?cat=$it" } ?: "")) { launchSingleTop = true }
+            }
         }
         if (pendingOpen != null) onOpened()
     }
@@ -149,7 +155,11 @@ fun AppNavHost(pendingOpen: String? = null, onOpened: () -> Unit = {}) {
             }
 
             // ── Add Transaction ───────────────────────────────────────────────
-            composable(AppDestination.AddTransaction.route) {
+            composable(
+                AppDestination.AddTransaction.route + "?cat={cat}",
+                arguments = listOf(androidx.navigation.navArgument("cat") {
+                    type = androidx.navigation.NavType.LongType; defaultValue = -1L })
+            ) {
                 AddTransactionScreen(onBack = { navController.popBackStack() })
             }
 

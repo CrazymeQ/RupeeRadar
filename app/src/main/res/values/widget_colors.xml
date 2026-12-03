@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home widget colours (Phase 5). v31: follows the wallpaper (Material You). -->
+<resources>
+    <color name="widget_surface">#FFF6FAF6</color>
+    <color name="widget_on_surface">#FF1A1C1A</color>
+    <color name="widget_muted">#FF5F665F</color>
+    <color name="widget_primary">#FF2E7D32</color>
+    <color name="widget_on_primary">#FFFFFFFF</color>
+    <color name="widget_chip_bg">#FFE1EDE2</color>
+    <color name="widget_chip_text">#FF1B5E20</color>
+    <color name="widget_track">#FFD5DDD5</color>
+    <color name="widget_over">#FFC62828</color>
+</resources>

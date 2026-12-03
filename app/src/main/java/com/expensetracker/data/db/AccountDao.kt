@@ -25,6 +25,10 @@ interface AccountDao {
     @Query("SELECT * FROM accounts ORDER BY institution, last4")
     suspend fun getAllSync(): List<AccountEntity>
 
+    /** Records a balance quoted in an SMS, unless a newer one is already stored. */
+    @Query("UPDATE accounts SET last_known_balance_paise = :paise, balance_as_of = :at WHERE id = :id AND (balance_as_of IS NULL OR balance_as_of <= :at)")
+    suspend fun updateBalance(id: Long, paise: Long, at: Long)
+
     /** Returns the id of the (institution, last4) account, creating it if needed. */
     @Transaction
     suspend fun findOrCreate(institution: String, last4: String, kind: AccountKind): Long {

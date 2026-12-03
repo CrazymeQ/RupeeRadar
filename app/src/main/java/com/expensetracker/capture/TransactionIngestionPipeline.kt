@@ -6,6 +6,9 @@ import com.expensetracker.data.usecase.LinkRules
 import com.expensetracker.data.usecase.Linker
 import com.expensetracker.parser.HashComputer
 import com.expensetracker.parser.StatementParser
+import com.expensetracker.parser.AccountIdentity
+import com.expensetracker.parser.AccountTailExtractor
+import com.expensetracker.parser.BalanceExtractor
 import com.expensetracker.AppLog
 import com.expensetracker.data.repo.AccountRepository
 import com.expensetracker.data.repo.MerchantRepository
@@ -26,6 +29,8 @@ import com.expensetracker.sms.ExpenseCategorizer
  *  3. CategoryDecider          — user merchant rule → alias/dictionary → body
  *                                keywords → ML (≥ 0.6, else Needs review)
  *  0. Skip messages the user deleted; store card statement SMS separately
+ *  1b. Not parsed → the sender's user templates → else Unrecognized inbox (bank SMS only);
+ *      a quoted "Avl Bal" still updates a known account
  *  4. Dedup (LinkRules)        — same message text; same refNo; else SMS/notification
  *                                pair within ±2 min with exactly one candidate
  *  5. Account + DB insert      — deduplicated via UNIQUE hash index
@@ -40,11 +45,13 @@ class TransactionIngestionPipeline(
     private val expenseCategorizer: ExpenseCategorizer,
     private val linker: Linker,
     private val cardRepository: CardRepository,
-    private val ignoredMessageDao: IgnoredMessageDao
+    private val ignoredMessageDao: IgnoredMessageDao,
+    private val unrecognized: UnrecognizedStore
 ) {
 
     companion object {
         private const val TAG = "IngestionPipeline"
+        const val REASON_UNRECOGNIZED = "unrecognized (kept for the user)"
     }
 
     private val parser = TransactionParser()
@@ -70,11 +77,15 @@ class TransactionIngestionPipeline(
 
         // ── Step 1: Parse ─────────────────────────────────────────────────────
         val parseResult = parser.parse(body, sender, timestamp, source)
-        if (parseResult is ParseResult.Rejected) {
-            AppLog.d(TAG, "[$source] Rejected: ${parseResult.reason}")
-            return IngestResult.Rejected(parseResult.reason)
+        val candidate = when (parseResult) {
+            is ParseResult.Success -> parseResult.candidate
+            is ParseResult.Rejected -> unrecognized.fromTemplates(parser, body, sender, timestamp, source) ?: run {
+                recordBalance(sender, AccountTailExtractor.extract(body), body, timestamp, accountId = null)
+                val parked = unrecognized.recordIfCandidate(source, sender, body, timestamp)
+                AppLog.d(TAG, "[$source] Rejected: ${parseResult.reason}${if (parked) " → Unrecognized inbox" else ""}")
+                return IngestResult.Rejected(if (parked) REASON_UNRECOGNIZED else parseResult.reason)
+            }
         }
-        val candidate = (parseResult as ParseResult.Success).candidate
 
         // ── Step 2: Merchant identity ─────────────────────────────────────────
         val merchant = merchantRepository.normalize(candidate.merchant, candidate.rawBody)
@@ -113,6 +124,7 @@ class TransactionIngestionPipeline(
             type        = decision.type ?: base.type
         )
         val id = transactionRepository.insert(entity)
+        recordBalance(candidate.rawSender, candidate.accountTail, candidate.rawBody, candidate.occurredAt, accountId)
 
         return if (id > 0) {
             if (rule != null) merchantRepository.recordHit(rule.id)
@@ -123,6 +135,14 @@ class TransactionIngestionPipeline(
             AppLog.d(TAG, "Duplicate dropped (hash collision)")
             IngestResult.Duplicate
         }
+    }
+
+    /** Bank balances only (not card limits); an unknown account is never created for this. */
+    private suspend fun recordBalance(sender: String?, tail: String?, body: String, at: Long, accountId: Long?) {
+        val paise = BalanceExtractor.extract(body) ?: return
+        if (AccountIdentity.kind(body) == com.expensetracker.data.db.AccountKind.CREDIT_CARD) return
+        val account = accountId ?: accountRepository.find(sender, tail)?.takeIf { it.kind != com.expensetracker.data.db.AccountKind.CREDIT_CARD }?.id ?: return
+        accountRepository.recordBalance(account, paise, at)
     }
 }
 

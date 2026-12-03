@@ -19,6 +19,7 @@ class RecurringWorker(context: Context, params: WorkerParameters) : CoroutineWor
     override suspend fun doWork(): Result = try {
         val service = (applicationContext as ExpenseApp).container.recurringService
         service.detectIfDue()
+        (applicationContext as ExpenseApp).container.unrecognizedInbox.cleanup()
         if (service.remindersEnabled) ReminderNotifier.show(applicationContext, service.takeDueReminders())
         Result.success()
     } catch (e: Exception) {

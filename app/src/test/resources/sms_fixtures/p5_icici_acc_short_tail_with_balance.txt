@@ -1,0 +1,9 @@
+id: p5_icici_acc_short_tail_with_balance
+sender: JD-ICICIT-S
+expect: SUCCESS
+direction: DEBIT
+amount_paise: 140000
+account_tail: 701
+kind: INVESTMENT
+---
+ICICI Bank Acc XX701 debited Rs. 1,400.00 on 15-Jul-26 InfoINF*IWISH CON.Avl Bal Rs. 22,010.15.To dispute call 18002662 or SMS BLOCK 701 to 9215676766

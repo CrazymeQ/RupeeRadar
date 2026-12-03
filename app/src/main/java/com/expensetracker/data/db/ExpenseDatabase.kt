@@ -17,6 +17,7 @@ import com.expensetracker.AppLog
  *  3 — ignored_messages, card_statements; junk "null" account tails cleared
  *       ([Migrations.MIGRATION_2_3])
  *  4 — recurring: kind, months_remaining, last_reminded_for, created_at ([Migrations.MIGRATION_3_4])
+ *  5 — unrecognized_messages, sms_templates ([Migrations.MIGRATION_4_5])
  *
  * Schema JSON files are exported to app/schemas/ for migration testing.
  */
@@ -31,10 +32,12 @@ import com.expensetracker.AppLog
         MerchantAliasEntity::class,
         RecurringEntity::class,
         IgnoredMessageEntity::class,
-        CardStatementEntity::class
+        CardStatementEntity::class,
+        UnrecognizedMessageEntity::class,
+        SmsTemplateEntity::class
     ],
     views = [SpendView::class],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class ExpenseDatabase : RoomDatabase() {
@@ -50,6 +53,8 @@ abstract class ExpenseDatabase : RoomDatabase() {
     abstract fun recurringDao(): RecurringDao
     abstract fun ignoredMessageDao(): IgnoredMessageDao
     abstract fun cardStatementDao(): CardStatementDao
+    abstract fun unrecognizedDao(): UnrecognizedDao
+    abstract fun smsTemplateDao(): SmsTemplateDao
 
     companion object {
         private const val TAG = "ExpenseDatabase"

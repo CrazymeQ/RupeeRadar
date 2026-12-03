@@ -68,12 +68,6 @@ class TransactionRepository(private val dao: TransactionDao) {
     suspend fun getByHash(hash: String): TransactionEntity? =
         dao.getByHash(hash)
 
-    /**
-     * Find the best-matching transaction (closest amount within ±50 paise) on a
-     * calendar day. Returns null if no match. Used by CsvImporter.
-     */
-    suspend fun findByAmountAndDay(amountPaise: Long, dayStart: Long, dayEnd: Long): TransactionEntity? =
-        dao.findByAmountAndDay(amountPaise, dayStart, dayEnd)
 
     suspend fun getById(id: Long): TransactionEntity? =
         dao.getById(id)
@@ -103,6 +97,8 @@ class TransactionRepository(private val dao: TransactionDao) {
     suspend fun inWindow(fromMs: Long, toMs: Long) = dao.inWindow(fromMs, toMs)
     suspend fun findByRefNo(refNo: String) = dao.findByRefNo(refNo)
     suspend fun getAllTopLevel() = dao.getAllTopLevel()
+    suspend fun countCaptured() = dao.countCaptured()
+    suspend fun countAccountsUsed() = dao.countAccountsUsed()
     suspend fun getCapturedWithoutAccount() = dao.getCapturedWithoutAccount()
     suspend fun setAccount(id: Long, tail: String, accountId: Long) = dao.setAccount(id, tail, accountId)
     suspend fun getCapturedWithoutRefNo() = dao.getCapturedWithoutRefNo()

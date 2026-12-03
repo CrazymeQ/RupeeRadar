@@ -35,6 +35,6 @@ class MigrationV3toV4Test {
     @Test
     fun migrateAll1To4_opensWithRoom() {
         helper.createDatabase("migration-test-1-4", 1).close()
-        helper.runMigrationsAndValidate("migration-test-1-4", 4, true, *Migrations.ALL).close()
+        helper.runMigrationsAndValidate("migration-test-1-4", 4, true, Migrations.MIGRATION_1_2, Migrations.MIGRATION_2_3, Migrations.MIGRATION_3_4).close()
     }
 }

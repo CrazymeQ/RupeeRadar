@@ -83,8 +83,15 @@ class AppContainer(private val context: Context) {
         expenseCategorizer,
         linker,
         cardRepository,
-        db.ignoredMessageDao()
+        db.ignoredMessageDao(),
+        com.expensetracker.capture.UnrecognizedStore(db.unrecognizedDao(), db.smsTemplateDao())
     )
+
+    val balanceBackfill = com.expensetracker.data.usecase.BalanceBackfill(context, transactionRepository, accountRepository)
+
+    /** Phase 5: Unrecognized SMS inbox + sender templates. */
+    val unrecognizedInbox = com.expensetracker.capture.UnrecognizedInbox(
+        db.unrecognizedDao(), db.smsTemplateDao(), ingestionPipeline, db.ignoredMessageDao())
 
     /** Learning-loop use case called from the review screen ViewModel (Step 6). */
     val learnCategoryUseCase = LearnCategoryUseCase(
@@ -102,7 +109,7 @@ class AppContainer(private val context: Context) {
         context, transactionRepository, recurringRepository, merchantRepository, cardRepository, linker)
 
     /** CSV import: match + merge with existing SMS transactions, or insert as IMPORT. */
-    val csvImporter = CsvImporter(context, transactionRepository, categoryRepository)
+    val csvImporter by lazy { CsvImporter(context, transactionRepository, merchantRepository, expenseCategorizer, learnCategoryUseCase, linker) }
 
     /** Encrypted backup / restore (Step 7). */
     val backupManager = BackupManager(
@@ -114,7 +121,8 @@ class AppContainer(private val context: Context) {
         merchantRepo   = merchantRepository,
         merchantSetup  = merchantSetup,
         ignoredMessageDao = db.ignoredMessageDao(),
-        recurringDao   = db.recurringDao()
+        recurringDao   = db.recurringDao(),
+        smsTemplateDao = db.smsTemplateDao()
     )
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -133,6 +141,8 @@ class AppContainer(private val context: Context) {
             linker.runHistoryOnce()
             recurringService.upgradeOnce()
             recurringService.detectIfDue()
+            unrecognizedInbox.cleanup()
+            balanceBackfill.runOnce()
             com.expensetracker.data.recurring.RecurringWorker.schedule(context)
             scheduleBackfill()
             return
@@ -149,6 +159,8 @@ class AppContainer(private val context: Context) {
             linker.runHistoryOnce()
             recurringService.upgradeOnce()
             recurringService.detectIfDue()
+            unrecognizedInbox.cleanup()
+            balanceBackfill.runOnce()
             com.expensetracker.data.recurring.RecurringWorker.schedule(context)
             scheduleBackfill()
             return
@@ -162,6 +174,8 @@ class AppContainer(private val context: Context) {
             linker.runHistoryOnce()
             recurringService.upgradeOnce()
             recurringService.detectIfDue()
+            unrecognizedInbox.cleanup()
+            balanceBackfill.runOnce()
             com.expensetracker.data.recurring.RecurringWorker.schedule(context)
 
         scheduleBackfill()

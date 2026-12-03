@@ -35,12 +35,6 @@ data class SettingsUiState(
     val isLoading: Boolean                  = true
 )
 
-sealed class ImportUiState {
-    object Idle                              : ImportUiState()
-    object Loading                           : ImportUiState()
-    data class Success(val message: String)  : ImportUiState()
-    data class Error(val message: String)    : ImportUiState()
-}
 
 sealed class BackupUiState {
     object Idle                              : BackupUiState()
@@ -164,27 +158,6 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     // ── CSV Import ────────────────────────────────────────────────────────────
 
-    private val _csvImportState = MutableStateFlow<ImportUiState>(ImportUiState.Idle)
-    val csvImportState: StateFlow<ImportUiState> = _csvImportState.asStateFlow()
-
-    fun importCsv(uri: Uri) = viewModelScope.launch {
-        _csvImportState.value = ImportUiState.Loading
-        val result = container.csvImporter.import(uri)
-        container.merchantSetup.backfillMerchantKeys()   // imported rows get merchant keys
-        _csvImportState.value = when {
-            result.matched + result.inserted == 0 && result.skipped > 0 ->
-                ImportUiState.Error("No rows imported. ${result.skipped} skipped. ${result.errors.take(3).joinToString("; ")}")
-            else -> {
-                val parts = mutableListOf<String>()
-                if (result.matched  > 0) parts += "${result.matched} existing updated"
-                if (result.inserted > 0) parts += "${result.inserted} new transactions added"
-                if (result.skipped  > 0) parts += "${result.skipped} skipped"
-                ImportUiState.Success(parts.joinToString(", "))
-            }
-        }
-    }
-
-    fun clearCsvImportState() { _csvImportState.value = ImportUiState.Idle }
 
     // ── Drive Auto-backup ─────────────────────────────────────────────────────
 

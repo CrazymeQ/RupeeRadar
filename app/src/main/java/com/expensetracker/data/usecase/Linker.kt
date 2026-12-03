@@ -105,6 +105,7 @@ class Linker(
         private const val TAG = "Linker"
         private const val PREFS = "linker"
         private const val KEY_DONE = "history_version"
-        private const val VERSION = 1
+        /** 2 — re-run account repair after "Acc XX701" (ICICI) became readable (Phase 5). */
+        private const val VERSION = 2
     }
 }

@@ -26,13 +26,10 @@ fun SettingsScreen(
     vm: SettingsViewModel = viewModel()
 ) {
     val state           by vm.uiState.collectAsState()
-    val csvImportState  by vm.csvImportState.collectAsState()
     val driveFolderUri  by vm.driveFolderUri.collectAsState()
     val driveState      by vm.driveBackupState.collectAsState()
     val context         = LocalContext.current
     var showWipeDialog   by remember { mutableStateOf(false) }
-    var showRescanToast  by remember { mutableStateOf(false) }
-    var showCsvResult    by remember { mutableStateOf(false) }
     val canUseBiometrics = remember { BiometricHelper.canAuthenticate(context) }
 
     val smsPermissionLauncher = rememberLauncherForActivityResult(
@@ -40,17 +37,7 @@ fun SettingsScreen(
     ) { permissions ->
         if (permissions[Manifest.permission.READ_SMS] == true) {
             vm.rescanSmsInbox()
-            showRescanToast = true
-        }
-    }
-
-    // CSV file picker
-    val csvPickerLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetContent()
-    ) { uri ->
-        if (uri != null) {
-            vm.importCsv(uri)
-            showCsvResult = true
+            onNavigate(AppDestination.HistoryScan)
         }
     }
 
@@ -59,13 +46,6 @@ fun SettingsScreen(
         ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
         if (uri != null) vm.onDriveFolderPicked(uri)
-    }
-
-    // Show CSV result dialog when import completes
-    LaunchedEffect(csvImportState) {
-        if (csvImportState is ImportUiState.Success || csvImportState is ImportUiState.Error) {
-            showCsvResult = true
-        }
     }
 
     fun hasSmsPermission() = context.checkSelfPermission(Manifest.permission.READ_SMS) ==
@@ -126,6 +106,22 @@ fun SettingsScreen(
         item { SectionHeader("Data Sources") }
         item {
             SettingsItem(
+                icon    = Icons.Filled.MarkEmailUnread,
+                title   = "Unrecognized SMS",
+                summary = "Bank messages the app couldn't read · saved patterns",
+                onClick = { onNavigate(AppDestination.Unrecognized) }
+            )
+        }
+        item {
+            SettingsItem(
+                icon    = Icons.Filled.BatteryAlert,
+                title   = "Keep capture running",
+                summary = "Battery settings for your phone so SMS keep being read",
+                onClick = { onNavigate(AppDestination.CaptureHelp) }
+            )
+        }
+        item {
+            SettingsItem(
                 icon    = Icons.Filled.Notifications,
                 title   = "Notification Sources",
                 summary = "${state.allowedPackages.size} apps allowed",
@@ -140,7 +136,7 @@ fun SettingsScreen(
                 onClick = {
                     if (hasSmsPermission()) {
                         vm.rescanSmsInbox()
-                        showRescanToast = true
+                        onNavigate(AppDestination.HistoryScan)
                     } else {
                         smsPermissionLauncher.launch(
                             arrayOf(
@@ -156,20 +152,11 @@ fun SettingsScreen(
         // ── Import Transactions ───────────────────────────────────────────────
         item { SectionHeader("Import Transactions") }
         item {
-            val csvSummary = when (csvImportState) {
-                is ImportUiState.Loading -> "Importing…"
-                is ImportUiState.Success -> (csvImportState as ImportUiState.Success).message
-                is ImportUiState.Error   -> "Error — tap to retry"
-                else -> "Import a CSV file with your transactions"
-            }
             SettingsItem(
                 icon    = Icons.Filled.FileUpload,
-                title   = "Import from CSV",
-                summary = csvSummary,
-                onClick = {
-                    vm.clearCsvImportState()
-                    csvPickerLauncher.launch("text/*")
-                }
+                title   = "Import bank statement (CSV)",
+                summary = "Map the columns; rows already in the app are skipped",
+                onClick = { onNavigate(AppDestination.CsvImport) }
             )
         }
 
@@ -249,40 +236,6 @@ fun SettingsScreen(
         }
     }
 
-    // CSV import result dialog
-    if (showCsvResult && csvImportState !is ImportUiState.Idle && csvImportState !is ImportUiState.Loading) {
-        AlertDialog(
-            onDismissRequest = { showCsvResult = false; vm.clearCsvImportState() },
-            title = {
-                Text(if (csvImportState is ImportUiState.Success) "Import Complete" else "Import Error")
-            },
-            text = {
-                when (csvImportState) {
-                    is ImportUiState.Success ->
-                        Text((csvImportState as ImportUiState.Success).message)
-                    is ImportUiState.Error ->
-                        Text((csvImportState as ImportUiState.Error).message)
-                    else -> {}
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showCsvResult = false; vm.clearCsvImportState() }) {
-                    Text("OK")
-                }
-            }
-        )
-    }
-
-    if (showRescanToast) {
-        AlertDialog(
-            onDismissRequest = { showRescanToast = false },
-            title = { Text("Re-scan started") },
-            text  = { Text("SMS inbox scan is running in the background. New transactions will appear shortly.") },
-            confirmButton = {
-                TextButton(onClick = { showRescanToast = false }) { Text("OK") }
-            }
-        )
-    }
 
     if (showWipeDialog) {
         AlertDialog(

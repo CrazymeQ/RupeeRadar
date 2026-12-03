@@ -22,6 +22,13 @@ class AccountRepository(private val dao: AccountDao) {
     suspend fun addOwned(sender: String?, tail: String): Long =
         dao.findOrCreate(AccountIdentity.institution(sender), tail, com.expensetracker.data.db.AccountKind.SAVINGS)
 
+    /** Existing account for (sender, tail) — never creates one. */
+    suspend fun find(sender: String?, tail: String?): com.expensetracker.data.db.AccountEntity? =
+        tail?.takeIf { it.isNotBlank() }?.let { dao.find(AccountIdentity.institution(sender), it) }
+
+    /** Balance quoted in an SMS (kept only if newer than the stored one). */
+    suspend fun recordBalance(accountId: Long, paise: Long, at: Long) = dao.updateBalance(accountId, paise, at)
+
     /**
      * Account id for a captured message, creating the account on first sight.
      * Null when the message carries no account digits.

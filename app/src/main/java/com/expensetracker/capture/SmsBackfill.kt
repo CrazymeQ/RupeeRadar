@@ -36,7 +36,8 @@ class SmsBackfill(
         private val PROJECTION = arrayOf("_id", "address", "body", "date")
     }
 
-    suspend fun run(): BackfillResult {
+    /** [onProgress] gets (messages read, total messages, transactions found) every 50 messages. */
+    suspend fun run(onProgress: suspend (Int, Int, Int) -> Unit = { _, _, _ -> }): BackfillResult {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS)
             != PackageManager.PERMISSION_GRANTED
         ) {
@@ -49,6 +50,7 @@ class SmsBackfill(
         var inserted = 0
         var duplicates = 0
         var rejected = 0
+        var unrecognized = 0
 
         val cursor = context.contentResolver.query(
             SMS_URI,
@@ -62,6 +64,8 @@ class SmsBackfill(
             val colAddress = c.getColumnIndex("address")
             val colBody    = c.getColumnIndex("body")
             val colDate    = c.getColumnIndex("date")
+            val total      = minOf(c.count, MAX_MESSAGES)
+            onProgress(0, total, 0)
 
             while (c.moveToNext() && scanned < MAX_MESSAGES) {
                 scanned++
@@ -71,11 +75,15 @@ class SmsBackfill(
 
                 AppLog.d(TAG, "Scanning SMS #$scanned sender=$sender")
 
-                when (pipeline.ingest(body, sender, date, "SMS", link = false)) {
+                when (val r = pipeline.ingest(body, sender, date, "SMS", link = false)) {
                     is IngestResult.Inserted  -> inserted++
                     is IngestResult.Duplicate -> duplicates++
-                    is IngestResult.Rejected  -> rejected++
+                    is IngestResult.Rejected  -> {
+                        rejected++
+                        if (r.reason == TransactionIngestionPipeline.REASON_UNRECOGNIZED) unrecognized++
+                    }
                 }
+                if (scanned % 50 == 0) onProgress(scanned, total, inserted)
             }
         }
 
@@ -94,7 +102,8 @@ class SmsBackfill(
             inserted    = inserted,
             duplicates  = duplicates,
             rejected    = rejected,
-            categorised = categorised
+            categorised = categorised,
+            unrecognized = unrecognized
         )
     }
 
@@ -104,6 +113,7 @@ class SmsBackfill(
         val inserted: Int = 0,
         val duplicates: Int = 0,
         val rejected: Int = 0,
-        val categorised: Int = 0
+        val categorised: Int = 0,
+        val unrecognized: Int = 0
     )
 }

@@ -136,6 +136,19 @@ object DirectionClassifier {
         "alert: your", "alert: dear"
     )
 
+    /**
+     * True for OTPs, promotions, reminders, statements, KYC… (the hard
+     * IRRELEVANT rules) — as opposed to a message that merely lacks a
+     * debit / credit keyword, which may be a transaction in an unknown format.
+     */
+    fun isClearlyNotATransaction(body: String): Boolean {
+        val lower = body.lowercase()
+        if (IRRELEVANT_SUBSTRINGS.any { lower.contains(it) } || IRRELEVANT_REGEX.containsMatchIn(body)) return true
+        if (DIGITAL_RUPEE_CREDIT_REGEX.containsMatchIn(body) && !lower.contains("debited")) return true
+        if (body.any { it.code in 0x0900..0x097F }) return true
+        return NO_KEYWORD_REMINDER_CONTEXT.any { lower.contains(it) }
+    }
+
     fun classify(body: String): Direction {
         val lower = body.lowercase()
 

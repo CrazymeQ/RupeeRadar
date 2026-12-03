@@ -48,6 +48,7 @@ class ExpenseNotificationListener : NotificationListenerService() {
         val body    = listOf(title, bigText ?: text).filter { it.isNotBlank() }.joinToString(" ")
 
         if (body.isBlank()) return
+        CaptureHealthStore.markSeen(applicationContext, "NOTIFICATION")
         AppLog.d(TAG, "Notification from $packageName length=${body.length}")
 
         serviceScope.launch {

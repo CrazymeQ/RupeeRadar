@@ -52,6 +52,7 @@ class SmsReceiver : BroadcastReceiver() {
         val timestamp = messages.first().timestampMillis
 
         if (body.isBlank()) return
+        CaptureHealthStore.markSeen(context, "SMS")
         AppLog.d(TAG, "Received SMS from sender=$sender length=${body.length}")
 
         val pipeline = (context.applicationContext as ExpenseApp).container.ingestionPipeline

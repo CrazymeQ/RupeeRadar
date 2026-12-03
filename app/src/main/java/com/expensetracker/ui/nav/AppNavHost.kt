@@ -42,6 +42,7 @@ fun AppNavHost() {
         AppDestination.Onboarding.route
 
     val navController = rememberNavController()
+    val context = androidx.compose.ui.platform.LocalContext.current
     val navBackStack  by navController.currentBackStackEntryAsState()
     val currentRoute  = navBackStack?.destination?.route
 
@@ -102,7 +103,10 @@ fun AppNavHost() {
             composable(AppDestination.Onboarding.route) {
                 OnboardingScreen(
                     onFinished = {
-                        navController.navigate(AppDestination.Dashboard.route) {
+                        // With SMS access the history scan is running: show its progress first.
+                        val next = if (context.checkSelfPermission(android.Manifest.permission.READ_SMS) ==
+                            android.content.pm.PackageManager.PERMISSION_GRANTED) AppDestination.HistoryScan else AppDestination.Dashboard
+                        navController.navigate(next.route) {
                             popUpTo(AppDestination.Onboarding.route) { inclusive = true }
                         }
                     }
@@ -114,7 +118,9 @@ fun AppNavHost() {
                 DashboardScreen(
                     onReviewClick      = { navController.navigate(AppDestination.Review.route) },
                     onTransactionClick = { navController.navigate(AppDestination.Transactions.route) },
-                    onRecurringClick   = { navController.navigate(AppDestination.Recurring.route) }
+                    onRecurringClick   = { navController.navigate(AppDestination.Recurring.route) },
+                    onFixCapture       = { navController.navigate(AppDestination.CaptureHelp.route) },
+                    onUnrecognizedClick = { navController.navigate(AppDestination.Unrecognized.route) }
                 )
             }
 
@@ -170,6 +176,29 @@ fun AppNavHost() {
                     onBack = { navController.popBackStack() },
                     onOpenCard = { id -> navController.navigate(AppDestination.CardStatement.route(id)) }
                 )
+            }
+
+            composable(AppDestination.HistoryScan.route) {
+                com.expensetracker.ui.capture.HistoryScanScreen(
+                    onDone = {
+                        navController.navigate(AppDestination.Dashboard.route) {
+                            popUpTo(AppDestination.HistoryScan.route) { inclusive = true }
+                        }
+                    },
+                    onOpenUnrecognized = { navController.navigate(AppDestination.Unrecognized.route) }
+                )
+            }
+
+            composable(AppDestination.Unrecognized.route) {
+                com.expensetracker.ui.capture.UnrecognizedScreen(onBack = { navController.popBackStack() })
+            }
+
+            composable(AppDestination.CaptureHelp.route) {
+                com.expensetracker.ui.capture.CaptureHelpScreen(onBack = { navController.popBackStack() })
+            }
+
+            composable(AppDestination.CsvImport.route) {
+                com.expensetracker.ui.importer.CsvImportScreen(onBack = { navController.popBackStack() })
             }
 
             composable(AppDestination.Recurring.route) {

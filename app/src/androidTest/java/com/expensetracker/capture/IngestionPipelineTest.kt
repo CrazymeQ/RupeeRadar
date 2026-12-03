@@ -44,7 +44,8 @@ class IngestionPipelineTest {
         val merchants = MerchantRepository(db.merchantRuleDao(), db.merchantAliasDao()) { categorizer.dictionary }
         val cards = CardRepository(db.accountDao(), db.cardStatementDao())
         val linker = Linker(ctx, repo, accounts, merchants, cards)
-        pipeline = TransactionIngestionPipeline(repo, accounts, merchants, categorizer, linker, cards, db.ignoredMessageDao())
+        pipeline = TransactionIngestionPipeline(repo, accounts, merchants, categorizer, linker, cards, db.ignoredMessageDao(),
+            UnrecognizedStore(db.unrecognizedDao(), db.smsTemplateDao()))
         editor = TransactionEditor(repo, RecurringRepository(db.recurringDao()), db.ignoredMessageDao())
     }
 

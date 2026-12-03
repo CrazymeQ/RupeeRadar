@@ -40,7 +40,10 @@ fun DashboardScreen(
     onReviewClick: () -> Unit,
     onTransactionClick: (Long) -> Unit,
     onRecurringClick: () -> Unit,
+    onFixCapture: () -> Unit,
+    onUnrecognizedClick: () -> Unit,
     vm: DashboardViewModel = viewModel(),
+    statusVm: com.expensetracker.ui.capture.HomeStatusViewModel = viewModel(),
     recurringVm: com.expensetracker.ui.recurring.RecurringViewModel = viewModel()
 ) {
     val state   by vm.uiState.collectAsState()
@@ -207,6 +210,11 @@ fun DashboardScreen(
             )
         }
 
+        // ── Capture health + unrecognized SMS (Phase 5) ───────────────────────
+        item(key = "capture_status") {
+            com.expensetracker.ui.capture.CaptureStatusSection(statusVm, onFixCapture, onUnrecognizedClick)
+        }
+
         // ── Needs-review banner ───────────────────────────────────────────────
         if (state.tabMode == TabMode.EXPENSE && state.reviewCount > 0) {
             item(key = "review_banner") {
@@ -219,6 +227,11 @@ fun DashboardScreen(
             item(key = "commitments") {
                 com.expensetracker.ui.recurring.CommitmentsSection(recurringVm, onSeeAll = onRecurringClick)
             }
+        }
+
+        // ── Account balances (Phase 5) ────────────────────────────────────────
+        if (state.tabMode == TabMode.EXPENSE) {
+            item(key = "accounts") { com.expensetracker.ui.capture.AccountsCard(statusVm) }
         }
 
         // ── Budget bars ───────────────────────────────────────────────────────

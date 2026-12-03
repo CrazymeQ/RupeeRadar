@@ -119,4 +119,22 @@ class TransactionParser {
             )
         )
     }
+
+    /**
+     * Candidate from a user template match (Unrecognized inbox). The user told
+     * us amount, direction and merchant, so confidence is full.
+     */
+    fun fromTemplate(
+        body: String, sender: String?, receivedAt: Long, source: String,
+        match: SmsTemplate.Match, isExpense: Boolean
+    ): TransactionCandidate {
+        val tail = AccountTailExtractor.extract(body)
+        return TransactionCandidate(
+            rawSource = source, rawSender = sender, rawBody = body,
+            amountPaise = match.amountPaise, occurredAt = receivedAt, merchant = match.merchant,
+            accountTail = tail, confidence = CONFIDENCE_FULL, needsReview = false, isExpense = isExpense,
+            hash = HashComputer.compute(amountPaise = match.amountPaise, occurredAt = receivedAt, accountTail = tail, merchant = match.merchant),
+            refNo = RefNoExtractor.extract(body)
+        )
+    }
 }

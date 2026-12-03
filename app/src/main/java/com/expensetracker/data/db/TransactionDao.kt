@@ -146,18 +146,6 @@ interface TransactionDao {
     @Query("SELECT COUNT(*) FROM transactions")
     suspend fun count(): Int
 
-    /**
-     * Find the closest transaction to [amountPaise] (within ±50 paise) on a given calendar day.
-     * Used by [CsvImporter] to match imported rows to existing SMS transactions.
-     */
-    @Query("""
-        SELECT * FROM transactions
-        WHERE  ABS(amount_paise - :amountPaise) <= 50
-          AND  occurred_at BETWEEN :dayStart AND :dayEnd
-        ORDER  BY ABS(amount_paise - :amountPaise) ASC
-        LIMIT  1
-    """)
-    suspend fun findByAmountAndDay(amountPaise: Long, dayStart: Long, dayEnd: Long): TransactionEntity?
 
     // ── Same-message dedup (independent of how the merchant was parsed) ──────
 
@@ -185,6 +173,12 @@ interface TransactionDao {
     suspend fun repointLinks(from: Long, to: Long)
 
     // ── Phase 3: dedup / linking / accounts / card ledger ────────────────────
+
+    @Query("SELECT COUNT(*) FROM transactions WHERE parent_id IS NULL AND raw_source IN ('SMS','NOTIFICATION')")
+    suspend fun countCaptured(): Int
+
+    @Query("SELECT COUNT(DISTINCT account_id) FROM transactions WHERE account_id IS NOT NULL")
+    suspend fun countAccountsUsed(): Int
 
     @Query("SELECT * FROM transactions WHERE occurred_at BETWEEN :fromMs AND :toMs AND parent_id IS NULL")
     suspend fun inWindow(fromMs: Long, toMs: Long): List<TransactionEntity>

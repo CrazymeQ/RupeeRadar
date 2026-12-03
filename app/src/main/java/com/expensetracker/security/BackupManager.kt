@@ -67,7 +67,8 @@ class BackupManager(
     private val merchantRepo: MerchantRepository,
     private val merchantSetup: MerchantSetup,
     private val ignoredMessageDao: com.expensetracker.data.db.IgnoredMessageDao,
-    private val recurringDao: com.expensetracker.data.db.RecurringDao
+    private val recurringDao: com.expensetracker.data.db.RecurringDao,
+    private val smsTemplateDao: com.expensetracker.data.db.SmsTemplateDao
 ) {
 
     companion object {
@@ -84,8 +85,9 @@ class BackupManager(
          * 4 — `merchant_rules` replaces `rules`; old `rules` are converted on restore
          * 5 — `ignored_messages`: deleted messages stay deleted after restore + re-scan
          * 6 — `recurring` items (incl. dismissed ones, so they are not re-suggested)
+         * 7 — `sms_templates` (user-taught SMS formats). Unrecognized message texts are not backed up.
          */
-        private const val VERSION   = 6
+        private const val VERSION   = 7
     }
 
     sealed class BackupResult {
@@ -198,6 +200,9 @@ class BackupManager(
             put("settings",     buildSettings())
             put("ignored_messages", JSONArray().apply { ignoredMessageDao.getAll().forEach { put(it.messageHash) } })
             put("recurring",    JSONArray().apply { recurringDao.getAll().forEach { put(recurringToJson(it)) } })
+            put("sms_templates", JSONArray().apply { smsTemplateDao.getAll().forEach { t -> put(JSONObject().apply {
+                put("sender_code", t.senderCode); put("pattern", t.pattern); put("direction", t.direction.name)
+                put("created_at", t.createdAt); put("hit_count", t.hitCount) }) } })
         }.toString()
     }
 
@@ -241,6 +246,18 @@ class BackupManager(
             val items = (0 until arr.length()).mapNotNull { runCatching { jsonToRecurring(arr.getJSONObject(it)) }.getOrNull() }
             val have = recurringDao.getAll().map { it.id }.toSet()
             runCatching { recurringDao.insertAll(items.filter { it.id !in have }) }
+        }
+
+        // SMS templates (v7) — skip ones already present
+        root.optJSONArray("sms_templates")?.let { arr ->
+            val have = smsTemplateDao.getAll().map { it.senderCode to it.pattern }.toSet()
+            for (i in 0 until arr.length()) runCatching {
+                val o = arr.getJSONObject(i)
+                val t = com.expensetracker.data.db.SmsTemplateEntity(senderCode = o.getString("sender_code"), pattern = o.getString("pattern"),
+                    direction = com.expensetracker.data.db.Direction.valueOf(o.getString("direction")),
+                    createdAt = o.optLong("created_at"), hitCount = o.optInt("hit_count"))
+                if ((t.senderCode to t.pattern) !in have) smsTemplateDao.insert(t)
+            }
         }
 
         // ── Settings (optional — added in v2) ─────────────────────────────────

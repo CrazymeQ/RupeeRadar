@@ -1,0 +1,8 @@
+id: p5_icici_salary_acc_tail
+sender: VM-ICICIT-S
+expect: SUCCESS
+direction: CREDIT
+amount_paise: 12500000
+account_tail: 701
+---
+ICICI Bank Acc XX701 is credited with salary of Rs. 1,25,000.00 on 29-Aug-26. Info: INF*000123. The Avl Bal Rs. 1,45,000.76.

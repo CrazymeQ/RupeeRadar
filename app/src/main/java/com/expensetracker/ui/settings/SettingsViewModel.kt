@@ -12,7 +12,7 @@ import com.expensetracker.ExpenseApp
 import com.expensetracker.capture.NotificationPackages
 import com.expensetracker.data.db.BudgetEntity
 import com.expensetracker.data.db.CategoryEntity
-import com.expensetracker.data.db.CategoryRuleEntity
+import com.expensetracker.data.db.MerchantRuleEntity
 import com.expensetracker.security.AppLockPrefs
 import com.expensetracker.security.BackupManager
 import com.expensetracker.security.DriveAutoBackupPrefs
@@ -28,7 +28,7 @@ import kotlinx.coroutines.launch
 
 data class SettingsUiState(
     val categories: List<CategoryEntity>    = emptyList(),
-    val rules: List<CategoryRuleEntity>     = emptyList(),
+    val rules: List<MerchantRuleEntity>     = emptyList(),
     val budgets: List<BudgetEntity>         = emptyList(),
     val allowedPackages: Set<String>        = emptySet(),
     val biometricLockEnabled: Boolean       = false,
@@ -56,7 +56,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     val uiState: StateFlow<SettingsUiState> = combine(
         container.categoryRepository.observeAll(),
-        container.ruleRepository.observeAll(),
+        container.merchantRepository.observeRules(),
         container.budgetRepository.observeAll()
     ) { cats, rules, budgets ->
         SettingsUiState(
@@ -170,6 +170,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun importCsv(uri: Uri) = viewModelScope.launch {
         _csvImportState.value = ImportUiState.Loading
         val result = container.csvImporter.import(uri)
+        container.merchantSetup.backfillMerchantKeys()   // imported rows get merchant keys
         _csvImportState.value = when {
             result.matched + result.inserted == 0 && result.skipped > 0 ->
                 ImportUiState.Error("No rows imported. ${result.skipped} skipped. ${result.errors.take(3).joinToString("; ")}")

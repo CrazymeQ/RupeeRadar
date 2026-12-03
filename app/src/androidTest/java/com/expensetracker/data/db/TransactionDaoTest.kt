@@ -123,31 +123,21 @@ class TransactionDaoTest {
         assertFalse(updated.needsReview)
     }
 
-    // ── applyRuleToUncategorised ──────────────────────────────────────────────
+    // ── ruleMatches (merchant-key rules) ──────────────────────────────────────
 
     @Test
-    fun applyRuleToUncategorised_matchesCaseInsensitive() = runTest {
-        dao.insert(tx(hash = "ar1", merchant = "SWIGGY", categoryId = null))
-        dao.insert(tx(hash = "ar2", merchant = "Zomato", categoryId = null))
-
-        val affected = dao.applyRuleToUncategorised("swiggy", categoryId = 1L)
-        assertEquals(1, affected)
-
-        val swiggy = dao.getByHash("ar1")!!
-        assertEquals(1L, swiggy.categoryId)
-
-        val zomato = dao.getByHash("ar2")!!
-        assertNull(zomato.categoryId) // untouched
+    fun ruleMatches_matchesOnMerchantKeyOnly() = runTest {
+        dao.insert(tx(hash = "ar1", merchant = "SWIGGY", categoryId = null).copy(merchantKey = "swiggy"))
+        dao.insert(tx(hash = "ar2", merchant = "Swiggy Instamart", categoryId = null).copy(merchantKey = "swiggy instamart"))
+        val matches = dao.ruleMatches("swiggy", 1L, listOf(-1L))
+        assertEquals(listOf("ar1"), matches.map { it.hash })
     }
 
     @Test
-    fun applyRuleToUncategorised_doesNotOverwriteExistingCategory() = runTest {
-        dao.insert(tx(hash = "ar3", merchant = "Swiggy", categoryId = 7L))
-        val affected = dao.applyRuleToUncategorised("swiggy", categoryId = 1L)
-        assertEquals(0, affected)
-
-        val tx = dao.getByHash("ar3")!!
-        assertEquals(7L, tx.categoryId) // unchanged
+    fun ruleMatches_skipsRowsAlreadyInCategory() = runTest {
+        dao.insert(tx(hash = "ar3", merchant = "Swiggy", categoryId = 1L, needsReview = false).copy(merchantKey = "swiggy"))
+        assertTrue(dao.ruleMatches("swiggy", 1L, listOf(-1L)).isEmpty())
+        assertEquals(1, dao.ruleMatches("swiggy", 2L, listOf(-1L)).size)
     }
 
     // Spend / income totals are tested in SpendViewTest (they read spend_view).
@@ -195,18 +185,15 @@ class TransactionDaoTest {
     // ── is_user_edited guard ──────────────────────────────────────────────────
 
     @Test
-    fun applyUserRule_neverOverwritesUserEditedRows() = runTest {
-        val edited = dao.insert(tx(hash = "ue1", merchant = "Swiggy"))
-        val auto   = dao.insert(tx(hash = "ue2", merchant = "Swiggy"))
+    fun ruleMatches_neverReturnsUserEditedRows() = runTest {
+        val edited = dao.insert(tx(hash = "ue1", merchant = "Swiggy").copy(merchantKey = "swiggy"))
+        val auto   = dao.insert(tx(hash = "ue2", merchant = "Swiggy").copy(merchantKey = "swiggy"))
         dao.updateCategory(edited, 7L, 1.0f, false)   // manual edit → is_user_edited = 1
-        dao.applyUserRule("Swiggy", 9L)
 
+        val matches = dao.ruleMatches("swiggy", 9L, listOf(-1L)).map { it.id }
+        assertEquals(listOf(auto), matches)
         val e = dao.getById(edited)!!
-        assertEquals(7L, e.categoryId)
         assertTrue(e.isUserEdited)
         assertEquals(CategorizedBy.USER_MANUAL, e.categorizedBy)
-        val a = dao.getById(auto)!!
-        assertEquals(9L, a.categoryId)
-        assertEquals(CategorizedBy.USER_RULE, a.categorizedBy)
     }
 }

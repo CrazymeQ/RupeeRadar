@@ -54,41 +54,46 @@ interface TransactionDao {
     suspend fun skipReview(id: Long)
 
     /**
-     * Background pass: apply a newly learned MERCHANT_CONTAINS rule to all
-     * uncategorised transactions whose merchant matches [merchantPattern].
-     * Only touches rows where category_id IS NULL (never overwrites existing
-     * user or rule-assigned categories).
+     * Rows a merchant rule for [merchantKey] → [categoryId] would change:
+     * same key, NOT user-edited, not a split child, and not already in that
+     * category (or still awaiting review). Never returns user-edited rows.
      */
     @Query("""
-        UPDATE transactions
-        SET    category_id    = :categoryId,
-               confidence     = 1.0,
-               needs_review   = 0,
-               categorized_by = 'USER_RULE'
-        WHERE  category_id IS NULL
+        SELECT * FROM transactions
+        WHERE  merchant_key = :merchantKey
           AND  is_user_edited = 0
-          AND  merchant     IS NOT NULL
-          AND  lower(merchant) LIKE '%' || lower(:merchantPattern) || '%'
-    """)
-    suspend fun applyRuleToUncategorised(merchantPattern: String, categoryId: Long): Int
-
-    /**
-     * User-taught rule ("Always categorise X as Y"): re-categorise EVERY
-     * transaction whose merchant matches, including ones the automatic
-     * categoriser already put in a (wrong) category.
-     */
-    @Query("""
-        UPDATE transactions
-        SET    category_id    = :categoryId,
-               confidence     = 1.0,
-               needs_review   = 0,
-               categorized_by = 'USER_RULE'
-        WHERE  merchant IS NOT NULL
-          AND  is_user_edited = 0
-          AND  lower(merchant) LIKE '%' || lower(:merchantPattern) || '%'
+          AND  parent_id IS NULL
+          AND  id NOT IN (:excludeIds)
           AND  (category_id IS NULL OR category_id != :categoryId OR needs_review = 1)
     """)
-    suspend fun applyUserRule(merchantPattern: String, categoryId: Long): Int
+    suspend fun ruleMatches(merchantKey: String, categoryId: Long, excludeIds: List<Long>): List<TransactionEntity>
+
+    @Update
+    suspend fun updateAll(transactions: List<TransactionEntity>)
+
+    @Query("SELECT * FROM transactions WHERE id IN (:ids)")
+    suspend fun getByIds(ids: List<Long>): List<TransactionEntity>
+
+    @Query("SELECT * FROM transactions WHERE merchant_key IS NULL")
+    suspend fun getWithoutMerchantKey(): List<TransactionEntity>
+
+    @Query("UPDATE transactions SET merchant_key = :merchantKey WHERE id = :id")
+    suspend fun setMerchantKey(id: Long, merchantKey: String?)
+
+    @Query("SELECT * FROM transactions WHERE parent_id = :parentId ORDER BY id")
+    suspend fun getChildren(parentId: Long): List<TransactionEntity>
+
+    @Query("DELETE FROM transactions WHERE parent_id = :parentId")
+    suspend fun deleteChildren(parentId: Long)
+
+    /** Candidates for "Link to transaction": top-level rows in [from, to], excluding [excludeId]. */
+    @Query("""
+        SELECT * FROM transactions
+        WHERE  occurred_at BETWEEN :from AND :to AND id != :excludeId AND parent_id IS NULL
+        ORDER  BY ABS(amount_paise - :amountPaise) ASC, ABS(occurred_at - :at) ASC
+        LIMIT  :limit
+    """)
+    suspend fun linkCandidates(excludeId: Long, amountPaise: Long, at: Long, from: Long, to: Long, limit: Int): List<TransactionEntity>
 
     @Query("DELETE FROM transactions WHERE id = :id")
     suspend fun deleteById(id: Long)

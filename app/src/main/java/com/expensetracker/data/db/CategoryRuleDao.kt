@@ -17,6 +17,9 @@ interface CategoryRuleDao {
     @Update
     suspend fun update(rule: CategoryRuleEntity)
 
+    @Query("DELETE FROM category_rules")
+    suspend fun deleteAll()
+
     @Query("DELETE FROM category_rules WHERE id = :id")
     suspend fun deleteById(id: Long)
 

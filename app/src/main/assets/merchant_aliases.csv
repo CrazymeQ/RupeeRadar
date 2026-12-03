@@ -1,0 +1,88 @@
+alias,merchant_key
+# Legal / payment-gateway names → brand key. Aliases are cleaned with
+# MerchantNormalizer.cleanText at load time, so write them naturally.
+bundl technologies,swiggy
+swiggy instamart,swiggy instamart
+instamart,swiggy instamart
+zomato media,zomato
+zomato ltd,zomato
+blink commerce,blinkit
+grofers,blinkit
+kiranakart technologies,zepto
+zeptonow,zepto
+supermarket grocery supplies,bigbasket
+innovative retail concepts,bigbasket
+bbnow,bigbasket
+amazon seller services,amazon
+amazon pay,amazon
+amzn,amazon
+amazon retail,amazon
+amazonpay,amazon
+flipkart internet,flipkart
+flipkart payments,flipkart
+fkrt,flipkart
+myntra designs,myntra
+nykaa e retail,nykaa
+fsn e commerce ventures,nykaa
+reliance retail,reliance retail
+jio platforms,jio
+reliance jio infocomm,jio
+reliance jio,jio
+bharti airtel,airtel
+airtel payments bank,airtel
+vodafone idea,vi
+uber,uber
+uber india systems,uber
+ani technologies,ola
+olacabs,ola
+roppen transportation,rapido
+rapido bike,rapido
+irctc,irctc
+indian railway catering,irctc
+interglobe aviation,indigo
+makemytrip,makemytrip
+mmt,makemytrip
+ibibo group,goibibo
+cleartrip,cleartrip
+redbus,redbus
+netflix entertainment,netflix
+netflix com,netflix
+spotify,spotify
+google play,google play
+google cloud,google
+google india digital,google
+youtube,youtube
+apple services,apple
+apple media services,apple
+novi digital entertainment,hotstar
+disney hotstar,hotstar
+star india,hotstar
+bookmyshow,bookmyshow
+bigtree entertainment,bookmyshow
+pvr inox,pvr
+pvr,pvr
+dominos,dominos
+jubilant foodworks,dominos
+mcdonalds,mcdonalds
+hardcastle restaurants,mcdonalds
+connaught plaza restaurants,mcdonalds
+burger king,burger king
+starbucks,starbucks
+tata starbucks,starbucks
+zerodha broking,zerodha
+groww,groww
+nextbillion technology,groww
+indian clearing corporation,indian clearing corp
+indian oil corporation,indian oil
+iocl,indian oil
+bharat petroleum,bharat petroleum
+bpcl,bharat petroleum
+hindustan petroleum,hindustan petroleum
+hpcl,hindustan petroleum
+tata 1mg,1mg
+apollo pharmacy,apollo pharmacy
+pharmeasy,pharmeasy
+lic of india,lic
+life insurance corporation,lic
+dmart,dmart
+avenue supermarts,dmart

@@ -7,8 +7,8 @@ import androidx.room.PrimaryKey
 
 /**
  * User-taught "always categorise this merchant as X" rule, keyed by the
- * normalised merchant key. Used by the Phase 2 rule engine; empty until then
- * (existing user rules still live in `category_rules`).
+ * normalised merchant key (see MerchantNormalizer). Checked first by the
+ * ingestion pipeline. Replaces the v1 `category_rules` user rules.
  */
 @Entity(
     tableName = "merchant_rules",

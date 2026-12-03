@@ -130,7 +130,7 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
 
             // ── Recent list (ledger rows, not totals) ────────────────────────
             val recent = input.allTxs
-                .filter { it.occurredAt in tfFrom..tfTo && matchesBank(it.rawSender, params.bankFilter) }
+                .filter { it.parentId == null && it.occurredAt in tfFrom..tfTo && matchesBank(it.rawSender, params.bankFilter) }
                 .filter { if (params.tabMode == TabMode.EXPENSE) it.isDebit else !it.isDebit }
                 .sortedByDescending { it.occurredAt }
                 .take(15)

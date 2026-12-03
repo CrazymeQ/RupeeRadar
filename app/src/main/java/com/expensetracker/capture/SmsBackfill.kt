@@ -13,8 +13,8 @@ import com.expensetracker.data.usecase.LearnCategoryUseCase
  *
  * Reads up to [MAX_MESSAGES] SMS from the last [LOOKBACK_DAYS] days, runs
  * each one through [TransactionIngestionPipeline] (parse → rule-engine →
- * insert), then calls [LearnCategoryUseCase.reapplyAllMerchantRules] so any
- * seed rules that match historical SMS are applied immediately.
+ * insert), then calls [LearnCategoryUseCase.reapplyAllMerchantRules] so merchant
+ * rules learned while the scan ran also reach the rows it inserted.
  *
  * Requires [Manifest.permission.READ_SMS]. Returns [BackfillResult.skipped]
  * when permission is not granted so the app works in manual-entry mode.

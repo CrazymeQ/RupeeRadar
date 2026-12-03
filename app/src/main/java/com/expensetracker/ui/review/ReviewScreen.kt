@@ -1,5 +1,7 @@
 package com.expensetracker.ui.review
 
+import com.expensetracker.data.db.TxnType
+import com.expensetracker.ui.common.CategoryChangeEffects
 import com.expensetracker.data.db.isDebit
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,8 +27,11 @@ fun ReviewScreen(
     vm: ReviewViewModel = viewModel()
 ) {
     val state by vm.uiState.collectAsState()
+    val snackbar = remember { SnackbarHostState() }
+    CategoryChangeEffects(vm.categoryChange, snackbar)
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title = { Text("Needs Review (${state.pending.size})") },
@@ -71,9 +76,7 @@ fun ReviewScreen(
                 ReviewCard(
                     tx         = tx,
                     categories = state.categories,
-                    onAssign   = { catId, createRule ->
-                        vm.assignCategory(tx.id, catId, tx.merchant, createRule)
-                    },
+                    onAssign   = { catId -> vm.assignCategory(tx.id, catId) },
                     onSkip     = { vm.skipTransaction(tx.id) }
                 )
             }
@@ -85,11 +88,10 @@ fun ReviewScreen(
 private fun ReviewCard(
     tx: TransactionEntity,
     categories: List<CategoryEntity>,
-    onAssign: (Long, Boolean) -> Unit,
+    onAssign: (Long) -> Unit,
     onSkip: () -> Unit
 ) {
     var expanded    by remember { mutableStateOf(false) }
-    var createRule  by remember { mutableStateOf(true) }
     var selectedCat by remember { mutableStateOf<CategoryEntity?>(null) }
 
     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
@@ -116,6 +118,16 @@ private fun ReviewCard(
                     fontWeight = FontWeight.Bold,
                     color      = if (tx.isDebit) MaterialTheme.colorScheme.error
                                  else MaterialTheme.colorScheme.tertiary
+                )
+            }
+
+            if (tx.type == TxnType.TRANSFER) {
+                Text(
+                    "Looks like a payment to a person, so it isn't counted as spending. " +
+                    "Pick a category to count it, or Skip to keep it as a transfer.",
+                    style    = MaterialTheme.typography.bodySmall,
+                    color    = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp)
                 )
             }
 
@@ -152,22 +164,6 @@ private fun ReviewCard(
                 }
             }
 
-            if (tx.merchant != null) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier          = Modifier.padding(top = 8.dp)
-                ) {
-                    Checkbox(
-                        checked         = createRule,
-                        onCheckedChange = { createRule = it }
-                    )
-                    Text(
-                        "Always categorise \"${tx.merchant}\" this way",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            }
-
             Spacer(Modifier.height(8.dp))
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -180,7 +176,7 @@ private fun ReviewCard(
                     Text("Skip")
                 }
                 Button(
-                    onClick  = { selectedCat?.let { onAssign(it.id, createRule) } },
+                    onClick  = { selectedCat?.let { onAssign(it.id) } },
                     enabled  = selectedCat != null,
                     modifier = Modifier.weight(2f)
                 ) {

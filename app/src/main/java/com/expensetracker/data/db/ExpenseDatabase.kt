@@ -40,6 +40,9 @@ abstract class ExpenseDatabase : RoomDatabase() {
     abstract fun budgetDao(): BudgetDao
     abstract fun spendDao(): SpendDao
     abstract fun accountDao(): AccountDao
+    abstract fun merchantRuleDao(): MerchantRuleDao
+    abstract fun merchantAliasDao(): MerchantAliasDao
+    abstract fun recurringDao(): RecurringDao
 
     companion object {
         private const val TAG = "ExpenseDatabase"

@@ -1,5 +1,11 @@
 package com.expensetracker.ui.transactions
 
+import com.expensetracker.ui.util.Labels
+import com.expensetracker.ui.common.CategoryChangeEffects
+import com.expensetracker.data.db.TxnType
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -27,7 +33,6 @@ import com.expensetracker.data.db.isDebit
 import com.expensetracker.ui.common.TimeframeSelector
 import com.expensetracker.ui.common.categoryUi
 import com.expensetracker.ui.util.FormatUtils
-import kotlinx.coroutines.flow.collectLatest
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -40,11 +45,17 @@ fun TransactionsScreen(
     var sheetTxId by remember { mutableStateOf<Long?>(null) }
 
     val snackbarHostState = remember { SnackbarHostState() }
+    CategoryChangeEffects(vm.categoryChange, snackbarHostState)
     LaunchedEffect(Unit) {
-        vm.recategorizeMessage.collectLatest { msg ->
-            snackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Short)
+        vm.messages.collect { m ->
+            val r = snackbarHostState.showSnackbar(
+                m.text, actionLabel = if (m.undo != null) "Undo" else null,
+                duration = if (m.undo != null) SnackbarDuration.Long else SnackbarDuration.Short
+            )
+            if (r == SnackbarResult.ActionPerformed) m.undo?.invoke()
         }
     }
+    var bulkDialog by remember { mutableStateOf<String?>(null) }
 
     val isMultiSelect = state.selectedIds.isNotEmpty()
 
@@ -60,10 +71,13 @@ fun TransactionsScreen(
                         }
                     },
                     actions = {
-                        IconButton(onClick = { vm.deleteSelected() }) {
-                            Icon(Icons.Filled.Delete, "Delete selected",
-                                tint = MaterialTheme.colorScheme.error)
-                        }
+                        BulkActions(
+                            onCategory = { bulkDialog = "category" },
+                            onType     = { bulkDialog = "type" },
+                            onExclude  = { vm.setExcluded(state.selectedIds, true) },
+                            onInclude  = { vm.setExcluded(state.selectedIds, false) },
+                            onDelete   = { vm.delete(state.selectedIds) }
+                        )
                     }
                 )
             }
@@ -139,6 +153,7 @@ fun TransactionsScreen(
                     TxListItem(
                         tx         = tx,
                         category   = catById[tx.categoryId],
+                        splitCount = state.childrenByParent[tx.id]?.size ?: 0,
                         isSelected = isSelected,
                         onClick    = {
                             if (isMultiSelect) vm.toggleSelect(tx.id)
@@ -170,30 +185,72 @@ fun TransactionsScreen(
         }
     }
 
-    // ── Detail bottom sheet ───────────────────────────────────────────────────
+    // ── Edit sheet ────────────────────────────────────────────────────────────
     sheetTxId?.let { txId ->
-        val tx = state.groupedByDay.values.flatten().firstOrNull { it.id == txId }
-        if (tx != null) {
-            TransactionDetailSheet(
-                tx             = tx,
-                category       = catById[tx.categoryId],
-                categories     = state.categories,
-                onDismiss      = { sheetTxId = null },
-                onDelete       = {
-                    vm.deleteTransaction(txId)
-                    sheetTxId = null
-                },
-                onRecategorize = { categoryId, learnRule ->
-                    vm.recategorize(
-                        txId      = txId,
-                        categoryId = categoryId,
-                        merchant   = tx.merchant,
-                        learnRule  = learnRule
-                    )
-                }
-            )
+        val tx = state.find(txId)
+        if (tx == null) { sheetTxId = null; return@let }
+        val linked by produceState<TransactionEntity?>(null, tx.linkedTxnId) {
+            value = tx.linkedTxnId?.let { vm.getById(it) }
+        }
+        TransactionEditSheet(
+            tx                 = tx,
+            categories         = state.categories,
+            accounts           = state.accounts,
+            splitChildren      = state.childrenByParent[tx.id].orEmpty(),
+            linkedTx           = linked,
+            loadLinkCandidates = { vm.linkCandidates(tx) },
+            onSave             = { edited -> vm.save(tx, edited); sheetTxId = null },
+            onSplit            = { parts -> vm.split(tx, parts) },
+            onRemoveSplit      = { vm.removeSplit(tx) },
+            onSetExcluded      = { vm.setExcluded(listOf(tx.id), it) },
+            onToggleRecurring  = { vm.toggleRecurring(tx) },
+            onLink             = { vm.link(tx, it) },
+            onDelete           = { vm.delete(listOf(tx.id)); sheetTxId = null },
+            onDismiss          = { sheetTxId = null }
+        )
+    }
+
+    // ── Bulk dialogs ──────────────────────────────────────────────────────────
+    when (bulkDialog) {
+        "category" -> ChoiceDialog("Move ${state.selectedIds.size} to…", state.categories, { it.name },
+            onPick = { vm.recategorize(state.selectedIds, it.id) }, onDismiss = { bulkDialog = null })
+        "type" -> ChoiceDialog("Set type", TxnType.entries, Labels::type,
+            onPick = { vm.setType(state.selectedIds, it) }, onDismiss = { bulkDialog = null })
+    }
+}
+
+@Composable
+private fun BulkActions(
+    onCategory: () -> Unit, onType: () -> Unit, onExclude: () -> Unit, onInclude: () -> Unit, onDelete: () -> Unit
+) {
+    var menu by remember { mutableStateOf(false) }
+    IconButton(onClick = onCategory) { Icon(Icons.Filled.Category, "Change category") }
+    IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, "Delete selected", tint = MaterialTheme.colorScheme.error) }
+    Box {
+        IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More actions") }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(text = { Text("Change type…") }, onClick = { menu = false; onType() })
+            DropdownMenuItem(text = { Text("Exclude from stats") }, onClick = { menu = false; onExclude() })
+            DropdownMenuItem(text = { Text("Include in stats") }, onClick = { menu = false; onInclude() })
         }
     }
+}
+
+@Composable
+private fun <T> ChoiceDialog(title: String, options: List<T>, label: (T) -> String, onPick: (T) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 400.dp)) {
+                items(options) { o ->
+                    Text(label(o), Modifier.fillMaxWidth().clickable { onPick(o); onDismiss() }.padding(vertical = 12.dp))
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -201,6 +258,7 @@ fun TransactionsScreen(
 private fun TxListItem(
     tx: TransactionEntity,
     category: CategoryEntity?,
+    splitCount: Int,
     isSelected: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit
@@ -236,8 +294,14 @@ private fun TxListItem(
                 style    = MaterialTheme.typography.bodyMedium,
                 maxLines = 1
             )
+            val extra = listOfNotNull(
+                if (splitCount > 0) "Split ·$splitCount" else null,
+                if (tx.type != TxnType.EXPENSE && tx.type != TxnType.INCOME) Labels.type(tx.type) else null,
+                if (tx.excludeFromStats) "Excluded" else null
+            ).joinToString(" · ")
             Text(
-                text  = category?.name ?: if (tx.needsReview) "Needs review" else "Uncategorised",
+                text  = (category?.name ?: if (tx.needsReview) "Needs review" else "Uncategorised") +
+                        (if (extra.isNotEmpty()) " · $extra" else ""),
                 style = MaterialTheme.typography.bodySmall,
                 color = if (tx.needsReview) MaterialTheme.colorScheme.error
                         else MaterialTheme.colorScheme.onSurfaceVariant

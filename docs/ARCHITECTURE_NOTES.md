@@ -141,3 +141,12 @@ back to plain prefs), `AppLockPrefs`, `BiometricHelper`. Manifest has no INTERNE
 - **Categorisation provenance**: `categorized_by` = USER_RULE / DICTIONARY (incl. keyword shortcuts) / MODEL / USER_MANUAL / NONE (v1 rows).
 - **Backup format v3**: paise + all v2 fields + accounts; reader accepts v2 (rupees, `is_expense`, `monthly_limit`).
 - Risks closed: Double money (R1), scattered totals (R2), no user-edit guard (R3, guard in place — editing UI is Phase 2), missing indices.
+
+## 5. After Phase 2 (merchants, rules, editing)
+
+- **Merchant identity**: `parser/MerchantNormalizer` + `MerchantAliases` (asset `merchant_aliases.csv`) + `MerchantDictionary.isKnown` → `MerchantRepository.normalize`. `transactions.merchant` holds the display name; `merchant_key` is what rules match.
+- **Categorisation**: pipeline = parse → normalise → `merchant_rules` lookup → `CategoryDecider` (pure) → fuzzy dedup → account → insert. `ExpenseCategorizer` is only the Android wrapper (category map, dictionary, ML).
+- **Rules**: `merchant_rules` (EXACT on key, one per key, `hit_count`). `category_rules` / `RuleRepository` remain only for the one-time move and old backups.
+- **Learning + undo**: `LearnCategoryUseCase` (preview / setCategory / undo / reapply) behind `ui/common/CategoryChangeFlow` + `LearnRuleSheet`.
+- **Editing**: `TransactionEditor` (save, split via pure `SplitRules`, exclude, type, recurring, link, delete/restore) used by `TransactionEditSheet` + `EditDialogs` and the multi-select bar.
+- **One-time setup**: `MerchantSetup` (prefs `merchant_setup`), run from `AppContainer.seedIfEmpty` before the SMS backfill.

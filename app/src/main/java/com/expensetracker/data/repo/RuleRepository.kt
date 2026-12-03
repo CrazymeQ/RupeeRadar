@@ -17,6 +17,8 @@ class RuleRepository(private val dao: CategoryRuleDao) {
     suspend fun update(rule: CategoryRuleEntity) =
         dao.update(rule)
 
+    suspend fun deleteAll() = dao.deleteAll()
+
     suspend fun deleteById(id: Long) =
         dao.deleteById(id)
 

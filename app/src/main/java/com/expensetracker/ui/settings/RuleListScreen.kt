@@ -13,8 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.expensetracker.data.db.CategoryRuleEntity
-import com.expensetracker.data.db.CategoryRuleEntity.Companion.SOURCE_USER_TAUGHT
+import com.expensetracker.data.db.MerchantRuleEntity
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -28,7 +27,7 @@ fun RuleListScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title          = { Text("Category Rules") },
+                title          = { Text("Merchant Rules") },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowBack, "Back") } }
             )
         }
@@ -50,35 +49,16 @@ fun RuleListScreen(
                 .padding(innerPadding),
             contentPadding = PaddingValues(vertical = 8.dp)
         ) {
-            // Group: user-taught first, then seeds
-            val (userRules, seedRules) = state.rules.partition { it.source == SOURCE_USER_TAUGHT }
-
-            if (userRules.isNotEmpty()) {
-                item {
-                    Text("Your Rules",
-                        style    = MaterialTheme.typography.labelMedium,
-                        color    = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp))
-                }
-                items(userRules, key = { it.id }) { rule ->
-                    RuleRow(rule, catById[rule.categoryId]?.name, onDelete = { vm.deleteRule(rule.id) })
-                    HorizontalDivider(Modifier.padding(start = 16.dp), 0.5.dp,
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                }
+            item {
+                Text("Learned when you choose \"Always categorize\". Deleting a rule keeps past categories.",
+                    style    = MaterialTheme.typography.bodySmall,
+                    color    = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             }
-
-            if (seedRules.isNotEmpty()) {
-                item {
-                    Text("Default Rules",
-                        style    = MaterialTheme.typography.labelMedium,
-                        color    = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp))
-                }
-                items(seedRules, key = { it.id }) { rule ->
-                    RuleRow(rule, catById[rule.categoryId]?.name, onDelete = null)
-                    HorizontalDivider(Modifier.padding(start = 16.dp), 0.5.dp,
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                }
+            items(state.rules, key = { it.id }) { rule ->
+                RuleRow(rule, catById[rule.categoryId]?.name, onDelete = { vm.deleteRule(rule.id) })
+                HorizontalDivider(Modifier.padding(start = 16.dp), 0.5.dp,
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
             }
         }
     }
@@ -86,7 +66,7 @@ fun RuleListScreen(
 
 @Composable
 private fun RuleRow(
-    rule: CategoryRuleEntity,
+    rule: MerchantRuleEntity,
     categoryName: String?,
     onDelete: (() -> Unit)?
 ) {
@@ -97,11 +77,11 @@ private fun RuleRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
-            Text(rule.pattern,
+            Text(rule.merchantKey.split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.uppercaseChar() } },
                 style      = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Badge { Text(rule.matchType.replace("_", " ").lowercase()) }
+                if (rule.hitCount > 0) Badge { Text("${rule.hitCount}×") }
                 if (categoryName != null) {
                     Text("→ $categoryName",
                         style = MaterialTheme.typography.bodySmall,

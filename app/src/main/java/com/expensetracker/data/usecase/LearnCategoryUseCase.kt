@@ -1,121 +1,148 @@
 package com.expensetracker.data.usecase
 
 import com.expensetracker.AppLog
-import com.expensetracker.data.db.CategoryRuleEntity
-import com.expensetracker.data.db.CategoryRuleEntity.Companion.PRIORITY_USER_TAUGHT
-import com.expensetracker.data.db.CategoryRuleEntity.Companion.SOURCE_USER_TAUGHT
-import com.expensetracker.data.db.CategoryRuleEntity.Companion.TYPE_MERCHANT_CONTAINS
-import com.expensetracker.data.repo.RuleRepository
+import com.expensetracker.data.db.CategorizedBy
+import com.expensetracker.data.db.MerchantRuleEntity
+import com.expensetracker.data.db.TransactionEntity
+import com.expensetracker.data.db.TxnType
+import com.expensetracker.data.db.defaultTypeFor
+import com.expensetracker.data.repo.CategoryRepository
+import com.expensetracker.data.repo.MerchantRepository
 import com.expensetracker.data.repo.TransactionRepository
 
 /**
- * Encapsulates the learning-loop business logic described in §7.
- *
- * When the user selects a category on the review screen:
- *  1. Updates the reviewed transaction (categoryId, confidence=1.0, needsReview=false).
- *  2. Optionally creates a USER_TAUGHT rule so the same merchant is auto-categorised
- *     in the future (the "Always categorise X as Y" toggle, on by default).
- *  3. Re-categorises every past transaction whose merchant matches the new rule,
- *     including ones the automatic categoriser had put in a different category.
- *
- * [reapplyAllMerchantRules] is a utility that applies every existing
- * MERCHANT_CONTAINS rule to uncategorised transactions — useful after the
- * user imports or edits rules in the Settings screen (Step 6).
+ * The learning loop (spec Phase 2):
+ *  1. The user changes a category → [preview] tells the UI what "Always
+ *     categorize {Merchant} as {Category}?" would affect (N past rows) and
+ *     whether the box starts checked (off for person-to-person payees).
+ *  2. [setCategory] applies it: the chosen rows become USER_MANUAL + user-edited;
+ *     with `learn = true` a merchant rule is upserted and back-applied to every
+ *     NON-user-edited row with the same merchant key.
+ *  3. The returned [Undo] restores every touched row and the previous rule.
  */
 class LearnCategoryUseCase(
     private val transactionRepository: TransactionRepository,
-    private val ruleRepository: RuleRepository
+    private val merchantRepository: MerchantRepository,
+    private val categoryRepository: CategoryRepository
 ) {
 
-    companion object {
-        private const val TAG = "LearnCategoryUseCase"
+    data class Preview(
+        val merchantKey: String?,
+        val merchantName: String,
+        val categoryName: String,
+        /** Past rows (other than the edited ones) the rule would re-categorise. */
+        val matchCount: Int,
+        val isP2p: Boolean
+    ) {
+        /** A rule is only possible with a merchant key. */
+        val canLearn: Boolean get() = merchantKey != null
+        /** Checkbox default: on, except for person-to-person payees (never auto-learned). */
+        val learnByDefault: Boolean get() = canLearn && !isP2p
     }
 
-    /**
-     * Core learning-loop action — call this when the user picks a category
-     * for a transaction on the review screen.
-     *
-     * @param transactionId   Row ID of the transaction being reviewed.
-     * @param categoryId      The category the user selected.
-     * @param merchant        Parsed merchant name (may be null for edge cases).
-     * @param createRule      Pass false when the user unchecks "Always remember
-     *                        this choice" — skips rule creation and backfill.
-     * @return                Number of OTHER transactions updated by the new rule
-     *                        (0 when createRule=false or merchant is blank).
-     */
-    suspend fun learnCategory(
-        transactionId: Long,
-        categoryId: Long,
-        merchant: String?,
-        createRule: Boolean = true
-    ): Int {
-        // ── Step 1: Confirm the reviewed transaction ───────────────────────
-        transactionRepository.confirmCategory(transactionId, categoryId)
-        AppLog.d(TAG, "Confirmed tx=$transactionId → category=$categoryId")
+    data class Undo(
+        val originals: List<TransactionEntity>,
+        val ruleKey: String?,
+        val previousRule: MerchantRuleEntity?
+    )
 
-        if (!createRule || merchant.isNullOrBlank()) return 0
+    data class Outcome(val changedOthers: Int, val undo: Undo)
 
-        // ── Step 2: Persist the USER_TAUGHT rule ───────────────────────────
-        // REPLACE strategy: if the same (matchType, pattern) already exists
-        // with a different category, the user's latest choice wins.
-        val rule = CategoryRuleEntity(
-            matchType  = TYPE_MERCHANT_CONTAINS,
-            pattern    = merchant.trim(),
-            categoryId = categoryId,
-            priority   = PRIORITY_USER_TAUGHT,
-            source     = SOURCE_USER_TAUGHT
+    /** [txIds] share one merchant (the UI only offers learning then). */
+    suspend fun preview(txIds: List<Long>, categoryId: Long): Preview? {
+        val txs = transactionRepository.getByIds(txIds)
+        val first = txs.firstOrNull() ?: return null
+        val norm  = merchantRepository.normalize(first.merchant, first.rawBody)
+        val key   = first.merchantKey ?: norm.key
+        val sameMerchant = txs.all { (it.merchantKey ?: key) == key }
+        val count = if (key != null && sameMerchant)
+            transactionRepository.ruleMatches(key, categoryId, txIds).size else 0
+        return Preview(
+            merchantKey  = key.takeIf { sameMerchant },
+            merchantName = first.merchant ?: norm.displayName ?: key ?: "this merchant",
+            categoryName = categoryName(categoryId) ?: "this category",
+            matchCount   = count,
+            isP2p        = norm.isP2p
         )
-        val ruleId = ruleRepository.insert(rule)
-        AppLog.d(TAG, "Upserted USER_TAUGHT rule id=$ruleId pattern='${merchant.trim()}'")
-
-        // ── Step 3: Re-categorise every past transaction from this merchant ─
-        // Includes rows the auto-categoriser already (mis)filed, not just
-        // uncategorised ones — "always categorise X as Y" means always.
-        val updated = transactionRepository.applyUserRule(
-            merchantPattern = merchant.trim(),
-            categoryId      = categoryId
-        )
-        AppLog.d(TAG, "Re-categorised $updated past transactions for '${merchant.trim()}'")
-
-        return updated
     }
 
-    /**
-     * Applies every MERCHANT_CONTAINS rule (seed + user-taught) to all
-     * currently-uncategorised transactions.
-     *
-     * Use cases:
-     *  - After the user edits/adds a rule in the Settings screen.
-     *  - After the SMS backfill completes (Step 4) so new transactions get
-     *    categorised immediately if rules already exist.
-     *
-     * @return Total number of transactions updated across all rules.
-     */
-    suspend fun reapplyAllMerchantRules(): Int {
-        val rules = ruleRepository.getAllSync()
-            .filter { it.matchType == TYPE_MERCHANT_CONTAINS }
+    suspend fun setCategory(txIds: List<Long>, categoryId: Long, learn: Boolean): Outcome {
+        val names = categoryNames()
+        val edited = transactionRepository.getByIds(txIds)
+        val updatedEdited = edited.map {
+            it.withCategory(categoryId, names[categoryId], CategorizedBy.USER_MANUAL).copy(isUserEdited = true)
+        }
+        transactionRepository.updateAll(updatedEdited)
 
-        if (rules.isEmpty()) return 0
+        val key = edited.mapNotNull { it.merchantKey }.distinct().singleOrNull()
+            ?: edited.firstOrNull()?.let { merchantRepository.normalize(it.merchant, it.rawBody).key }
+                ?.takeIf { k -> edited.all { (it.merchantKey ?: k) == k } }
 
-        var total = 0
-        for (rule in rules) {
-            total += transactionRepository.applyRuleToUncategorised(
-                merchantPattern = rule.pattern,
-                categoryId      = rule.categoryId
-            )
+        if (!learn || key == null) {
+            return Outcome(0, Undo(edited, null, null))
         }
 
-        AppLog.d(TAG, "reapplyAllMerchantRules: updated $total transactions across ${rules.size} rules")
+        val previousRule = merchantRepository.findRule(key)
+        merchantRepository.upsertRule(key, categoryId)
+
+        val matches = transactionRepository.ruleMatches(key, categoryId, txIds)
+        transactionRepository.updateAll(matches.map { it.withCategory(categoryId, names[categoryId], CategorizedBy.USER_RULE) })
+        AppLog.d(TAG, "Rule '$key' → $categoryId applied to ${matches.size} past rows")
+        return Outcome(matches.size, Undo(edited + matches, key, previousRule))
+    }
+
+    suspend fun undo(undo: Undo) {
+        transactionRepository.updateAll(undo.originals)
+        val key = undo.ruleKey ?: return
+        if (undo.previousRule != null) merchantRepository.restoreRule(undo.previousRule)
+        else merchantRepository.deleteRuleForKey(key)
+    }
+
+    /**
+     * Re-applies every merchant rule to non-user-edited rows (e.g. after a
+     * restore). Returns the number of rows changed.
+     */
+    suspend fun reapplyAllMerchantRules(): Int {
+        val names = categoryNames()
+        var total = 0
+        for (rule in merchantRepository.getAllRules()) {
+            val matches = transactionRepository.ruleMatches(rule.merchantKey, rule.categoryId, emptyList())
+            transactionRepository.updateAll(matches.map { it.withCategory(rule.categoryId, names[rule.categoryId], CategorizedBy.USER_RULE) })
+            total += matches.size
+        }
         return total
     }
 
-    /**
-     * Deletes a user-taught rule. Does NOT un-categorise transactions that
-     * were assigned via this rule — the user would need to manually review
-     * those if desired.
-     */
-    suspend fun deleteRule(ruleId: Long) {
-        ruleRepository.deleteById(ruleId)
-        AppLog.d(TAG, "Deleted rule id=$ruleId")
+    suspend fun deleteRule(ruleId: Long) = merchantRepository.deleteRule(ruleId)
+
+    private suspend fun categoryNames(): Map<Long, String> =
+        categoryRepository.getAllSync().associate { it.id to it.name }
+
+    private suspend fun categoryName(id: Long): String? = categoryNames()[id]
+
+    companion object {
+        private const val TAG = "LearnCategoryUseCase"
+
+        /**
+         * Category change. A TRANSFER (e.g. an auto-flagged person-to-person
+         * payment) moved into a non-transfer category becomes a normal
+         * expense / income again, so it counts in totals.
+         */
+        fun TransactionEntity.withCategory(categoryId: Long, categoryName: String?, by: CategorizedBy) = copy(
+            categoryId    = categoryId,
+            categorizedBy = by,
+            confidence    = 1f,
+            needsReview   = false,
+            type          = typeAfterCategory(type, direction, categoryName)
+        )
+
+        fun typeAfterCategory(
+            current: TxnType,
+            direction: com.expensetracker.data.db.Direction,
+            categoryName: String?
+        ): TxnType =
+            if (current == TxnType.TRANSFER && categoryName != null && !categoryName.startsWith("Transfers"))
+                defaultTypeFor(direction)
+            else current
     }
 }

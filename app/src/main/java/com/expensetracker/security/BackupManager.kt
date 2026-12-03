@@ -15,11 +15,14 @@ import com.expensetracker.data.db.PaymentMethod
 import com.expensetracker.data.db.TxnStatus
 import com.expensetracker.data.db.TxnType
 import com.expensetracker.data.db.defaultTypeFor
+import com.expensetracker.data.db.MerchantRuleEntity
+import com.expensetracker.data.db.RuleMatchType
 import com.expensetracker.data.db.TransactionEntity
 import com.expensetracker.data.repo.AccountRepository
 import com.expensetracker.data.repo.BudgetRepository
 import com.expensetracker.data.repo.CategoryRepository
-import com.expensetracker.data.repo.RuleRepository
+import com.expensetracker.data.repo.MerchantRepository
+import com.expensetracker.data.usecase.MerchantSetup
 import com.expensetracker.data.repo.TransactionRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -39,7 +42,7 @@ import org.json.JSONObject
  *     "version": 1,
  *     "transactions": [...],
  *     "categories":   [...],
- *     "rules":        [...],
+ *     "merchant_rules": [...],   // v4; v1–v3 had "rules" (category_rules)
  *     "budgets":      [...]
  *   }
  *   ```
@@ -59,9 +62,10 @@ class BackupManager(
     private val context: Context,
     private val txRepo:   TransactionRepository,
     private val catRepo:  CategoryRepository,
-    private val ruleRepo: RuleRepository,
     private val budgetRepo: BudgetRepository,
-    private val accountRepo: AccountRepository
+    private val accountRepo: AccountRepository,
+    private val merchantRepo: MerchantRepository,
+    private val merchantSetup: MerchantSetup
 ) {
 
     companion object {
@@ -73,8 +77,11 @@ class BackupManager(
          * v2 — preserves category IDs on restore; adds `settings` section
          *       (notification packages); transaction categoryId changes included
          */
-        /** 3 = paise amounts + v2 transaction fields + accounts. 2 = rupee amounts (still restorable). */
-        private const val VERSION   = 3
+        /**
+         * 3 — paise amounts + v2 transaction fields + accounts (2 = rupees, still restorable)
+         * 4 — `merchant_rules` replaces `rules`; old `rules` are converted on restore
+         */
+        private const val VERSION   = 4
     }
 
     sealed class BackupResult {
@@ -173,7 +180,7 @@ class BackupManager(
     private suspend fun buildJson(): String {
         val txs     = txRepo.observeAll().first()
         val cats    = catRepo.getAllSync()
-        val rules   = ruleRepo.getAllSync()
+        val rules   = merchantRepo.getAllRules()
         val budgets = budgetRepo.observeAll().first()
         val accounts = accountRepo.getAllSync()
 
@@ -181,7 +188,7 @@ class BackupManager(
             put("version",      VERSION)
             put("transactions", JSONArray().apply { txs.forEach     { put(txToJson(it)) } })
             put("categories",   JSONArray().apply { cats.forEach    { put(catToJson(it)) } })
-            put("rules",        JSONArray().apply { rules.forEach   { put(ruleToJson(it)) } })
+            put("merchant_rules", JSONArray().apply { rules.forEach { put(merchantRuleToJson(it)) } })
             put("budgets",      JSONArray().apply { budgets.forEach { put(budgetToJson(it)) } })
             put("accounts",     JSONArray().apply { accounts.forEach { put(accountToJson(it)) } })
             put("settings",     buildSettings())
@@ -192,15 +199,20 @@ class BackupManager(
         val root        = JSONObject(json)
         val txArray     = root.getJSONArray("transactions")
         val catArray    = root.getJSONArray("categories")
-        val ruleArray   = root.getJSONArray("rules")
         val budgetArray = root.getJSONArray("budgets")
 
         // ── Categories first (FK dependency) — preserve original IDs ─────────
         val categories = (0 until catArray.length()).map { jsonToCat(catArray.getJSONObject(it)) }
         runCatching { catRepo.insertOrIgnoreAll(categories) }
 
-        for (i in 0 until ruleArray.length()) {
-            runCatching { ruleRepo.insert(jsonToRule(ruleArray.getJSONObject(i))) }
+        // Rules: v4 merchant rules as-is; v1–v3 category rules converted (user-taught only)
+        root.optJSONArray("merchant_rules")?.let { arr ->
+            val rules = (0 until arr.length()).map { jsonToMerchantRule(arr.getJSONObject(it)) }
+            runCatching { merchantRepo.insertAllRules(rules) }
+        }
+        root.optJSONArray("rules")?.let { arr ->
+            val old = (0 until arr.length()).mapNotNull { runCatching { jsonToRule(arr.getJSONObject(it)) }.getOrNull() }
+            runCatching { merchantSetup.migrateCategoryRules(old) }
         }
         // Accounts (v3+) — preserve IDs so transactions.account_id stays valid
         root.optJSONArray("accounts")?.let { arr ->
@@ -221,6 +233,8 @@ class BackupManager(
             val id = runCatching { txRepo.insert(jsonToTx(txArray.getJSONObject(i))) }.getOrDefault(-1L)
             if (id > 0L) inserted++
         }
+        // Older backups have no merchant_key — derive it so rules apply.
+        runCatching { merchantSetup.backfillMerchantKeys() }
         return inserted
     }
 
@@ -361,14 +375,27 @@ class BackupManager(
         isSystem = o.getBoolean("is_system")
     )
 
-    private fun ruleToJson(r: CategoryRuleEntity) = JSONObject().apply {
-        put("id",           r.id)
-        put("match_type",   r.matchType)
-        put("pattern",      r.pattern)
-        put("category_id",  r.categoryId)
-        put("priority",     r.priority)
-        put("source",       r.source)
+    private fun merchantRuleToJson(r: MerchantRuleEntity) = JSONObject().apply {
+        put("id",               r.id)
+        put("merchant_key",     r.merchantKey)
+        put("match_type",       r.matchType.name)
+        put("category_id",      r.categoryId)
+        put("min_amount_paise", r.minAmountPaise ?: JSONObject.NULL)
+        put("max_amount_paise", r.maxAmountPaise ?: JSONObject.NULL)
+        put("hit_count",        r.hitCount)
+        put("created_at",       r.createdAt)
     }
+
+    private fun jsonToMerchantRule(o: JSONObject) = MerchantRuleEntity(
+        id             = o.getLong("id"),
+        merchantKey    = o.getString("merchant_key"),
+        matchType      = RuleMatchType.valueOf(o.getString("match_type")),
+        categoryId     = o.getLong("category_id"),
+        minAmountPaise = o.optLongOrNull("min_amount_paise"),
+        maxAmountPaise = o.optLongOrNull("max_amount_paise"),
+        hitCount       = o.optInt("hit_count", 0),
+        createdAt      = o.optLong("created_at", System.currentTimeMillis())
+    )
 
     private fun jsonToRule(o: JSONObject) = CategoryRuleEntity(
         matchType  = o.getString("match_type"),

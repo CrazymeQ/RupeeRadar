@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.expensetracker.ExpenseApp
 import com.expensetracker.data.db.CategoryEntity
 import com.expensetracker.data.db.TransactionEntity
+import com.expensetracker.ui.common.CategoryChangeFlow
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
@@ -26,23 +27,11 @@ class ReviewViewModel(app: Application) : AndroidViewModel(app) {
         ReviewUiState(pending = pending, categories = cats, isLoading = false)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReviewUiState())
 
-    /**
-     * @param createRule When true, a USER_TAUGHT rule is persisted and the
-     *                   learning loop re-categorises all matching uncategorised rows.
-     */
-    fun assignCategory(
-        transactionId: Long,
-        categoryId: Long,
-        merchant: String?,
-        createRule: Boolean = true
-    ) = viewModelScope.launch {
-        container.learnCategoryUseCase.learnCategory(
-            transactionId = transactionId,
-            categoryId    = categoryId,
-            merchant      = merchant,
-            createRule    = createRule
-        )
-    }
+    /** Category change → "Always categorize?" sheet → snackbar with Undo. */
+    val categoryChange = CategoryChangeFlow(container.learnCategoryUseCase, viewModelScope)
+
+    fun assignCategory(transactionId: Long, categoryId: Long) =
+        categoryChange.begin(listOf(transactionId), categoryId)
 
     fun skipTransaction(id: Long) = viewModelScope.launch {
         // Clears needsReview without touching categoryId — transaction stays

@@ -26,6 +26,7 @@ class AddTransactionViewModel(app: Application) : AndroidViewModel(app) {
 
     private val repo = (app as ExpenseApp).container.transactionRepository
     private val catRepo = (app as ExpenseApp).container.categoryRepository
+    private val merchants = (app as ExpenseApp).container.merchantRepository
 
     val categories: StateFlow<List<CategoryEntity>> = catRepo.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -83,7 +84,7 @@ class AddTransactionViewModel(app: Application) : AndroidViewModel(app) {
             hash        = hash
         )
         viewModelScope.launch {
-            repo.insert(entity)
+            repo.insert(entity.copy(merchantKey = merchants.normalize(entity.merchant, null).key))
             onDone()
         }
     }

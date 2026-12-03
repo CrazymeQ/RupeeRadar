@@ -38,16 +38,23 @@ class TransactionRepository(private val dao: TransactionDao) {
     suspend fun confirmCategory(id: Long, categoryId: Long) =
         dao.updateCategory(id, categoryId, confidence = 1.0f, needsReview = false)
 
-    /**
-     * Apply a newly learned merchant rule to all still-uncategorised
-     * transactions. Returns the number of rows updated.
-     */
-    suspend fun applyRuleToUncategorised(merchantPattern: String, categoryId: Long): Int =
-        dao.applyRuleToUncategorised(merchantPattern, categoryId)
+    suspend fun ruleMatches(merchantKey: String, categoryId: Long, excludeIds: List<Long>) =
+        dao.ruleMatches(merchantKey, categoryId, excludeIds.ifEmpty { listOf(-1L) })
 
-    /** Apply a user-taught rule to all matching transactions (overwrites auto categories). */
-    suspend fun applyUserRule(merchantPattern: String, categoryId: Long): Int =
-        dao.applyUserRule(merchantPattern, categoryId)
+    suspend fun updateAll(transactions: List<TransactionEntity>) = dao.updateAll(transactions)
+
+    suspend fun getByIds(ids: List<Long>): List<TransactionEntity> = dao.getByIds(ids)
+
+    suspend fun getWithoutMerchantKey(): List<TransactionEntity> = dao.getWithoutMerchantKey()
+
+    suspend fun setMerchantKey(id: Long, merchantKey: String?) = dao.setMerchantKey(id, merchantKey)
+
+    suspend fun getChildren(parentId: Long): List<TransactionEntity> = dao.getChildren(parentId)
+
+    suspend fun deleteChildren(parentId: Long) = dao.deleteChildren(parentId)
+
+    suspend fun linkCandidates(tx: TransactionEntity, windowMs: Long = 45L * 86_400_000L, limit: Int = 30) =
+        dao.linkCandidates(tx.id, tx.amountPaise, tx.occurredAt, tx.occurredAt - windowMs, tx.occurredAt + windowMs, limit)
 
     /** Clears needsReview without changing categoryId ("Skip" on review screen). */
     suspend fun skipReview(id: Long) = dao.skipReview(id)

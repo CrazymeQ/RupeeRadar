@@ -1,12 +1,10 @@
 package com.expensetracker.capture
 
 import com.expensetracker.AppLog
-import com.expensetracker.data.db.CategorizedBy
 import com.expensetracker.data.repo.AccountRepository
-import com.expensetracker.data.repo.RuleRepository
+import com.expensetracker.data.repo.MerchantRepository
 import com.expensetracker.data.repo.TransactionRepository
 import com.expensetracker.parser.ParseResult
-import com.expensetracker.parser.RuleEngine
 import com.expensetracker.parser.TransactionParser
 import com.expensetracker.parser.direction
 import com.expensetracker.parser.toEntity
@@ -18,20 +16,18 @@ import com.expensetracker.sms.ExpenseCategorizer
  * Pipeline:
  *  1. [TransactionParser]      — filter → amount → direction → merchant →
  *                                tail → timestamp → hash → confidence
- *  2. User-taught [RuleEngine] — user-confirmed patterns always win (priority 100)
- *  3. [ExpenseCategorizer]     — 3-stage offline categoriser:
- *                                  Stage 2: MerchantDictionary (CSV, ~280 entries)
- *                                  Stage 3: ML classifier (TF-IDF + LogReg)
- *  4. Confidence / review flag — low ML confidence or no category → needsReview
- *  5. Fuzzy dedup              — reject SMS/notification pair for one payment (±5 min)
- *  6. DB insert                — deduplicated via UNIQUE hash index
+ *  2. MerchantNormalizer       — merchant key, display name, person-to-person flag
+ *  3. CategoryDecider          — user merchant rule → alias/dictionary → body
+ *                                keywords → ML (≥ 0.6, else Needs review)
+ *  4. Fuzzy dedup              — reject SMS/notification pair for one payment (±5 min)
+ *  5. Account + DB insert      — deduplicated via UNIQUE hash index
  *
  * Used by [SmsReceiver], [ExpenseNotificationListener], and [SmsBackfillWorker].
  */
 class TransactionIngestionPipeline(
     private val transactionRepository: TransactionRepository,
     private val accountRepository: AccountRepository,
-    private val ruleRepository: RuleRepository,
+    private val merchantRepository: MerchantRepository,
     private val expenseCategorizer: ExpenseCategorizer
 ) {
 
@@ -40,7 +36,6 @@ class TransactionIngestionPipeline(
     }
 
     private val parser = TransactionParser()
-    private val engine = RuleEngine()
 
     suspend fun ingest(
         body: String,
@@ -57,28 +52,12 @@ class TransactionIngestionPipeline(
         }
         val candidate = (parseResult as ParseResult.Success).candidate
 
-        // ── Step 2: User-taught rules (priority 100 — always override ML) ────
-        val userRules = ruleRepository.getUserTaughtSync()
-        val userMatch = engine.apply(userRules, candidate)
+        // ── Step 2: Merchant identity ─────────────────────────────────────────
+        val merchant = merchantRepository.normalize(candidate.merchant, candidate.rawBody)
 
-        val categoryId: Long?
-        val categorizedBy: CategorizedBy
-        val finalNeedsReview: Boolean
-
-        if (userMatch != null) {
-            // User has previously confirmed this pattern — accept without review
-            categoryId       = userMatch.categoryId
-            categorizedBy    = CategorizedBy.USER_RULE
-            finalNeedsReview = false
-            AppLog.d(TAG, "User rule matched: category=$categoryId pattern='${userMatch.rule.pattern}'")
-        } else {
-            // ── Step 3: 3-stage categorizer ───────────────────────────────────
-            val result = expenseCategorizer.categorize(candidate)
-            categoryId       = result.categoryId
-            categorizedBy    = result.by
-            finalNeedsReview = !result.isConfident || result.categoryId == null
-            AppLog.d(TAG, "Categorizer: id=$categoryId confident=${result.isConfident}")
-        }
+        // ── Step 3: User merchant rule → dictionary → model (CategoryDecider) ─
+        val rule = merchant.key?.let { merchantRepository.findRule(it) }
+        val decision = expenseCategorizer.categorize(candidate, merchant, rule?.categoryId)
 
         // ── Step 4: Fuzzy near-duplicate check ────────────────────────────────
         if (transactionRepository.hasFuzzyDuplicate(
@@ -96,13 +75,18 @@ class TransactionIngestionPipeline(
 
         // ── Step 5: Resolve account, insert ───────────────────────────────────
         val accountId = accountRepository.resolve(candidate.rawSender, candidate.accountTail, candidate.rawBody)
-        val entity = candidate.toEntity(categoryId, categorizedBy, accountId).copy(
-            confidence  = if (finalNeedsReview) 0.3f else candidate.confidence,
-            needsReview = finalNeedsReview
+        val base = candidate.toEntity(decision.categoryId, decision.by, accountId)
+        val entity = base.copy(
+            merchant    = merchant.displayName ?: candidate.merchant,
+            merchantKey = merchant.key,
+            confidence  = decision.confidence,
+            needsReview = decision.needsReview || decision.categoryId == null,
+            type        = decision.type ?: base.type
         )
         val id = transactionRepository.insert(entity)
 
         return if (id > 0) {
+            if (rule != null) merchantRepository.recordHit(rule.id)
             AppLog.d(TAG, "Inserted id=$id amountPaise=${candidate.amountPaise} merchant=${candidate.merchant}")
             IngestResult.Inserted(id)
         } else {

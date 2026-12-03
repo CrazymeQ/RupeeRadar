@@ -1,0 +1,55 @@
+# raw_merchant | body | expected_key | p2p (true/false)
+# Empty raw_merchant / body = absent. expected_key "-" = null.
+# ── VPA handles ──
+swiggy | Rs.250 debited from a/c XX4321 to VPA swiggy@hdfcbank on 01-01-24 | swiggy | false
+swiggy.rzp | Rs.250 paid to swiggy.rzp@axisbank Ref 123456789012 | swiggy | false
+zomato-order1 | INR 410 debited; UPI to zomato-order1@paytm | zomato | false
+netflix.upi | Rs 649 debited VPA netflix.upi@icici | netflix | false
+uber | Paid Rs.212 to uber@ybl UPI Ref 401234567890 | uber | false
+blinkit.payu | Rs.399 paid to blinkit.payu@hdfcbank | blinkit | false
+amazonpay | Rs.1299 debited to amazonpay@apl | amazon | false
+bundl | Rs.300 paid to bundl@ybl | swiggy | false
+irctc | Rs 1450 debited to irctc@sbi | irctc | false
+zepto.store | Rs.211 to zepto.store@ybl | zepto | false
+# ── phone-number VPAs = person ──
+9876543210 | Rs.500 sent to 9876543210@ybl Ref 4012 | 9876543210 | true
+RAHUL SHARMA | Rs.500 debited to VPA 9876543210@okaxis RAHUL SHARMA | 9876543210 | true
+ | Rs.80 paid to 919812345678@paytm | 9812345678 | true
+8123456789-2 | Rs.40 to 8123456789-2@ybl | 8123456789 | true
+# ── generic QR handles fall back to merchant text ──
+SHARMA GENERAL STORE | Rs.120 paid to paytmqr2810050501@paytm SHARMA GENERAL STORE | sharma general store | false
+GUPTA MEDICALS | Rs.340 to q123456789@ybl GUPTA MEDICALS | gupta medicals | false
+DMART | Rs.2210 to bharatpe.9001234567@yesbankltd DMART | dmart | false
+# ── text cleaning ──
+SWIGGY BANGALORE | Rs.300 spent at SWIGGY BANGALORE on card XX1234 | swiggy | false
+ZOMATO MEDIA PVT LTD | Rs.410 spent at ZOMATO MEDIA PVT LTD | zomato | false
+BUNDL TECHNOLOGIES PRIVATE LIMITED | INR 560 spent at BUNDL TECHNOLOGIES PRIVATE LIMITED | swiggy | false
+BLINK COMMERCE PVT LTD | Rs.230 spent at BLINK COMMERCE PVT LTD | blinkit | false
+AMAZON SELLER SERVICES | Rs.999 spent at AMAZON SELLER SERVICES | amazon | false
+FLIPKART INTERNET PVT LTD | Rs 4999 spent at FLIPKART INTERNET PVT LTD | flipkart | false
+UPI/DOMINOS PIZZA | Rs.459 debited UPI/DOMINOS PIZZA | dominos pizza | false
+POS 412345XXXXXX1234 STARBUCKS MUMBAI | POS txn Rs.350 | starbucks | false
+NEFT-HDFC-ACME CORP | NEFT Rs.10000 | acme corp | false
+IMPS 401234567890 RELIANCE JIO | IMPS Rs.299 | jio | false
+UBER INDIA SYSTEMS PVT LTD | Rs.180 spent at UBER INDIA SYSTEMS PVT LTD | uber | false
+ANI TECHNOLOGIES PVT LTD | Rs.250 spent at ANI TECHNOLOGIES PVT LTD | ola | false
+INTERGLOBE AVIATION LTD | Rs.5400 spent at INTERGLOBE AVIATION LTD | indigo | false
+NOVI DIGITAL ENTERTAINMENT | Rs.299 at NOVI DIGITAL ENTERTAINMENT | hotstar | false
+JUBILANT FOODWORKS LTD | Rs.520 at JUBILANT FOODWORKS LTD | dominos | false
+Netflix India | debited with INR 649; Netflix India is the merchant | netflix | false
+Spotify | Rs.119 spent on card XX1234 at Spotify | spotify | false
+INDIAN OIL CORPORATION | Rs.2000 at INDIAN OIL CORPORATION PUNE | indian oil | false
+AVENUE SUPERMARTS LTD | Rs.1840 at AVENUE SUPERMARTS LTD | dmart | false
+APOLLO PHARMACY HYDERABAD | Rs.420 at APOLLO PHARMACY HYDERABAD | apollo pharmacy | false
+Zerodha Broking Ltd | Rs.5000 to Zerodha Broking Ltd | zerodha | false
+# ── people (P2P) by name ──
+SURESH PATEL | debited for Rs 20; SURESH PATEL credited. UPI:401234567890 | suresh patel | true
+Priya Nair | Rs.1500 transferred to Priya Nair | priya nair | true
+ANITA DEVI KUMARI | Rs.200 paid to ANITA DEVI KUMARI | anita devi kumari | true
+# ── names with business words are not people ──
+RAMESH KIRANA STORE | Rs.150 paid to RAMESH KIRANA STORE | ramesh kirana store | false
+SAI MEDICAL CENTRE | Rs.90 paid to SAI MEDICAL CENTRE | sai medical centre | false
+# ── nothing usable ──
+ | Rs.500 debited from a/c XX1234 | - | false
+UPI | Rs.500 UPI txn | - | false
+XX1234 | Rs.500 debited | - | false

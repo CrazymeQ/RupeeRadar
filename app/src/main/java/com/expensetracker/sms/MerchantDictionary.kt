@@ -31,9 +31,12 @@ class MerchantDictionary private constructor(
         // 1. Exact
         dict[norm]?.let { return mlToApp(it, norm) }
 
-        // 2. Dictionary keyword contained in the input
+        // 2. Dictionary keyword contained in the input. Short keys (< 5 chars,
+        //    e.g. "OLA", "JIO", "VI") must match a whole word so "KOLAPPAN" ≠ Ola.
+        val padded = " $norm "
         for ((key, cat) in dict) {
-            if (norm.contains(key)) return mlToApp(cat, key)
+            val hit = if (key.length < 5) padded.contains(" $key ") else norm.contains(key)
+            if (hit) return mlToApp(cat, key)
         }
 
         // 3. Token overlap
@@ -43,6 +46,18 @@ class MerchantDictionary private constructor(
         }
 
         return null
+    }
+
+    /**
+     * True when [merchantKey] is a dictionary merchant: exact key, or one of its
+     * words (len > 2) is a key. Stricter than [lookup] — used to tell businesses
+     * from people.
+     */
+    fun isKnown(merchantKey: String): Boolean {
+        val norm = normalize(merchantKey)
+        if (norm.isEmpty()) return false
+        if (norm in dict) return true
+        return norm.split(' ').any { it.length > 2 && it in dict }
     }
 
     // ── Category mapping ────────────────────────────────────────────────────
@@ -76,13 +91,18 @@ class MerchantDictionary private constructor(
                 INSTANCE ?: load(context.applicationContext).also { INSTANCE = it }
             }
 
-        private fun load(context: Context): MerchantDictionary {
-            val map = LinkedHashMap<String, String>(512)
+        private fun load(context: Context): MerchantDictionary =
             context.assets.open("merchant_dictionary.csv").use { stream ->
-                BufferedReader(InputStreamReader(stream)).forEachLine { raw ->
-                    if (raw.isBlank() || raw.startsWith("merchant_keyword")) return@forEachLine
+                fromLines(BufferedReader(InputStreamReader(stream)).readLines())
+            }
+
+        /** Builds a dictionary from CSV lines (`keyword,category`). Pure — used by JVM tests. */
+        fun fromLines(lines: List<String>): MerchantDictionary {
+            val map = LinkedHashMap<String, String>(512)
+            lines.forEach { raw ->
+                    if (raw.isBlank() || raw.startsWith("merchant_keyword")) return@forEach
                     val idx = raw.lastIndexOf(',')
-                    if (idx < 1) return@forEachLine
+                    if (idx < 1) return@forEach
                     val key = raw.substring(0, idx).trim()
                         .uppercase()
                         .replace(Regex("""[^A-Z0-9 ]"""), " ")
@@ -90,7 +110,6 @@ class MerchantDictionary private constructor(
                         .trim()
                     val cat = raw.substring(idx + 1).trim()
                     if (key.isNotEmpty() && cat.isNotEmpty()) map[key] = cat
-                }
             }
             return MerchantDictionary(map)
         }

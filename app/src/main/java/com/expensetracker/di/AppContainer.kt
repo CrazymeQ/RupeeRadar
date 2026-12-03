@@ -14,12 +14,15 @@ import com.expensetracker.data.importer.CsvImporter
 import com.expensetracker.data.repo.AccountRepository
 import com.expensetracker.data.repo.BudgetRepository
 import com.expensetracker.data.repo.CategoryRepository
+import com.expensetracker.data.repo.MerchantRepository
+import com.expensetracker.data.repo.RecurringRepository
 import com.expensetracker.data.repo.RuleRepository
 import com.expensetracker.data.repo.SpendRepository
 import com.expensetracker.data.repo.TransactionRepository
 import com.expensetracker.data.usecase.LearnCategoryUseCase
+import com.expensetracker.data.usecase.MerchantSetup
+import com.expensetracker.data.usecase.TransactionEditor
 import com.expensetracker.parser.seed.CategorySeed
-import com.expensetracker.parser.seed.RuleSeed
 import com.expensetracker.security.BackupManager
 import com.expensetracker.security.DriveAutoBackupPrefs
 import com.expensetracker.security.DriveAutoBackupWorker
@@ -37,8 +40,8 @@ import com.expensetracker.sms.ExpenseCategorizer
  *     ├── CategoryRepository
  *     ├── RuleRepository
  *     ├── BudgetRepository
- *     ★── TransactionIngestionPipeline (parse → rule engine → insert)
- *     └── LearnCategoryUseCase         (review-screen learning loop)
+ *     ★── TransactionIngestionPipeline (parse → merchant → rule/dict/ML → insert)
+ *     └── LearnCategoryUseCase         (learning loop: rule + back-apply + undo)
  */
 class AppContainer(private val context: Context) {
 
@@ -54,22 +57,34 @@ class AppContainer(private val context: Context) {
     val spendRepository       = SpendRepository(db.spendDao())
 
     // ── Use-cases / pipelines (Step 5) ───────────────────────────────────────
-    /** 3-stage offline categorizer (dict + ML + body patterns). */
+    /** Offline categorizer (CategoryDecider: rule → dictionary → keywords → ML). */
     val expenseCategorizer = ExpenseCategorizer(context, categoryRepository)
+
+    /** Merchant keys, aliases and user merchant rules. */
+    val merchantRepository = MerchantRepository(
+        db.merchantRuleDao(), db.merchantAliasDao()
+    ) { expenseCategorizer.dictionary }
+
+    /** One-time alias seed, v1 rule move, merchant_key backfill. */
+    val merchantSetup = MerchantSetup(context, merchantRepository, ruleRepository, transactionRepository)
 
     /** Full ingest pipeline used by SmsReceiver, NotificationListener, Backfill. */
     val ingestionPipeline = TransactionIngestionPipeline(
         transactionRepository,
         accountRepository,
-        ruleRepository,
+        merchantRepository,
         expenseCategorizer
     )
 
     /** Learning-loop use case called from the review screen ViewModel (Step 6). */
     val learnCategoryUseCase = LearnCategoryUseCase(
         transactionRepository,
-        ruleRepository
+        merchantRepository,
+        categoryRepository
     )
+
+    /** Edit sheet / bulk actions: save edits, split, link, recurring, delete + undo. */
+    val transactionEditor = TransactionEditor(transactionRepository, recurringRepository = RecurringRepository(db.recurringDao()))
 
     /** CSV import: match + merge with existing SMS transactions, or insert as IMPORT. */
     val csvImporter = CsvImporter(context, transactionRepository, categoryRepository)
@@ -79,9 +94,10 @@ class AppContainer(private val context: Context) {
         context        = context,
         txRepo         = transactionRepository,
         catRepo        = categoryRepository,
-        ruleRepo       = ruleRepository,
         budgetRepo     = budgetRepository,
-        accountRepo    = accountRepository
+        accountRepo    = accountRepository,
+        merchantRepo   = merchantRepository,
+        merchantSetup  = merchantSetup
     )
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -95,6 +111,7 @@ class AppContainer(private val context: Context) {
     suspend fun seedIfEmpty() {
         if (categoryRepository.count() > 0) {
             seedMissingCategories()
+            merchantSetup.run()
             scheduleBackfill()
             return
         }
@@ -105,15 +122,15 @@ class AppContainer(private val context: Context) {
             AppLog.d(TAG, "Auto-restored from Drive backup — skipping default seed")
             seedMissingCategories()          // patch any newly-added system categories
             expenseCategorizer.invalidateCategoryCache()
+            merchantSetup.run()
             scheduleBackfill()
             return
         }
 
-        AppLog.d(TAG, "First launch — seeding categories and rules")
+        AppLog.d(TAG, "First launch — seeding categories")
         val categoryIdMap = categoryRepository.seed(CategorySeed.categories)
-        val rules = RuleSeed.buildRules(categoryIdMap)
-        ruleRepository.seed(rules)
-        AppLog.d(TAG, "Seeded ${categoryIdMap.size} categories, ${rules.size} rules")
+        AppLog.d(TAG, "Seeded ${categoryIdMap.size} categories")
+        merchantSetup.run()
 
         scheduleBackfill()
     }

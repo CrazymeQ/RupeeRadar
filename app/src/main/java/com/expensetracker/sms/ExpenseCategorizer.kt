@@ -47,7 +47,7 @@ class ExpenseCategorizer(
         // ── Credits ────────────────────────────────────────────────────────
         if (!candidate.isExpense) {
             val name = when {
-                SALARY_BODY.containsMatchIn(candidate.rawBody)   -> "Investments"
+                SALARY_BODY.containsMatchIn(candidate.rawBody)   -> "Salary"
                 REFUND_BODY.containsMatchIn(candidate.rawBody)   -> "Shopping"
                 SELF_TRANSFER.containsMatchIn(candidate.rawBody) -> "Transfers - Self"
                 else                                              -> "Transfers - Personal"

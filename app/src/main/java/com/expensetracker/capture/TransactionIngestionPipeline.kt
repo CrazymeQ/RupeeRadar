@@ -20,7 +20,7 @@ import com.expensetracker.sms.ExpenseCategorizer
  *                                  Stage 2: MerchantDictionary (CSV, ~280 entries)
  *                                  Stage 3: ML classifier (TF-IDF + LogReg)
  *  4. Confidence / review flag — low ML confidence or no category → needsReview
- *  5. Fuzzy dedup              — reject near-duplicate within ±5 min
+ *  5. Fuzzy dedup              — reject SMS/notification pair for one payment (±5 min)
  *  6. DB insert                — deduplicated via UNIQUE hash index
  *
  * Used by [SmsReceiver], [ExpenseNotificationListener], and [SmsBackfillWorker].
@@ -79,10 +79,12 @@ class TransactionIngestionPipeline(
                 amount      = tempEntity.amount,
                 occurredAt  = tempEntity.occurredAt,
                 isExpense   = tempEntity.isExpense,
-                accountTail = tempEntity.accountTail
+                accountTail = tempEntity.accountTail,
+                source      = tempEntity.rawSource,
+                sender      = tempEntity.rawSender
             )
         ) {
-            AppLog.d(TAG, "Fuzzy duplicate dropped (±5 min, same amount/account)")
+            AppLog.d(TAG, "Fuzzy duplicate dropped (±5 min, same amount/account, other source)")
             return IngestResult.Duplicate
         }
 

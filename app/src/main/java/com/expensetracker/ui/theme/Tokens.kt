@@ -25,14 +25,6 @@ object Size {
     // Icon containers (the colored squircle behind a category icon)
     val iconBoxSm   = 32.dp     // dense lists
     val iconBoxMd   = 40.dp     // transaction rows
-    val iconBoxLg   = 56.dp     // detail header
-
-    // FAB
-    val fabSize     = 56.dp
-    val fabIcon     = 24.dp
-
-    // Bottom nav
-    val bottomNavHeight = 80.dp
 
     // Hero card
     val heroMinHeight = 160.dp
@@ -41,13 +33,3 @@ object Size {
     val statCardHeight = 76.dp
 }
 
-/**
- * Elevations — RupeeRadar prefers SOFT colored glow over hard shadow.
- * On dark surfaces, shadows are barely visible — use these for emphasis.
- */
-object Elevation {
-    val none = 0.dp
-    val card = 1.dp     // subtle lift
-    val sheet = 8.dp    // bottom sheets
-    val fab = 12.dp     // FAB has a colored glow effect; see FabGlow modifier
-}

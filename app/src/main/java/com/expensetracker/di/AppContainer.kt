@@ -151,10 +151,12 @@ class AppContainer(private val context: Context) {
     }
 
     /**
-     * Enqueues the one-time SMS backfill worker.
-     * [ExistingWorkPolicy.KEEP] prevents duplicate enqueueing on every app start.
+     * Enqueues the one-time SMS backfill worker, unless a scan has already
+     * completed (tracked by [SmsBackfillWorker.isDone]). [ExistingWorkPolicy.KEEP]
+     * prevents a second copy while one is still pending or running.
      */
     fun scheduleBackfill() {
+        if (SmsBackfillWorker.isDone(context)) return
         WorkManager.getInstance(context)
             .enqueueUniqueWork(
                 SmsBackfillWorker.WORK_NAME,

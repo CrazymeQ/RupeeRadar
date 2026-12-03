@@ -10,7 +10,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.expensetracker.ExpenseApp
 import com.expensetracker.capture.NotificationPackages
-import com.expensetracker.capture.OllamaImportManager
 import com.expensetracker.data.db.BudgetEntity
 import com.expensetracker.data.db.CategoryEntity
 import com.expensetracker.data.db.CategoryRuleEntity
@@ -69,28 +68,6 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             isLoading            = false
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
-
-    // ── Ollama import ─────────────────────────────────────────────────────────
-
-    private val _importState = MutableStateFlow<ImportUiState>(ImportUiState.Idle)
-    val importState: StateFlow<ImportUiState> = _importState.asStateFlow()
-
-    fun importOllamaClassifications() = viewModelScope.launch {
-        _importState.value = ImportUiState.Loading
-        val manager = OllamaImportManager(context, container.transactionRepository, container.categoryRepository)
-        val result  = manager.run()
-        _importState.value = when {
-            result.error != null ->
-                ImportUiState.Error(result.error)
-            else ->
-                ImportUiState.Success(
-                    "${result.inserted} transactions imported" +
-                    (if (result.duplicates > 0) ", ${result.duplicates} duplicates skipped" else "")
-                )
-        }
-    }
-
-    fun clearImportState() { _importState.value = ImportUiState.Idle }
 
     // ── Backup / Restore mutable state (Compose state — cheap, no DB) ─────────
     var backupPassphrase  by mutableStateOf("")
@@ -213,7 +190,6 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     private val _driveFolderUri = MutableStateFlow(DriveAutoBackupPrefs.getFolderUri(context))
     val driveFolderUri: StateFlow<String?> = _driveFolderUri.asStateFlow()
 
-    val driveLastBackupMs: Long get() = DriveAutoBackupPrefs.getLastBackupMs(context)
     val driveLastBackupMsg: String get() = DriveAutoBackupPrefs.getLastBackupMsg(context)
 
     private val _driveBackupState = MutableStateFlow<BackupUiState>(BackupUiState.Idle)

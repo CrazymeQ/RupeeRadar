@@ -135,24 +135,22 @@ class LearnCategoryUseCaseTest {
     }
 
     @Test
-    fun learnCategory_backfillsOtherUncategorisedTransactions() = runTest {
-        // Two uncategorised Swiggy txs + one already-categorised Swiggy + one Zomato
+    fun learnCategory_recategorisesAllPastTransactionsFromMerchant() = runTest {
+        // Two uncategorised Swiggy txs + one auto-misfiled Swiggy + one Zomato
         val id1 = insertTx("bf1", merchant = "Swiggy")
         val id2 = insertTx("bf2", merchant = "Swiggy")
-        val id3 = insertTx("bf3", merchant = "Swiggy", categoryId = catGroceryId) // already has category
-        insertTx("bf4", merchant = "Zomato")
+        val id3 = insertTx("bf3", merchant = "Swiggy", categoryId = catGroceryId) // auto-misfiled
+        val id4 = insertTx("bf4", merchant = "Zomato")
 
-        // Learn on tx id1 — backfill should update id2 but not id3 or id4
+        // Learn on tx id1 — every other Swiggy row follows the rule; Zomato untouched
         val updated = useCase.learnCategory(id1, catFoodId, "Swiggy")
 
         // id1 is confirmed directly; the return value counts OTHER rows updated
-        assertEquals(1, updated)  // only id2
+        assertEquals(2, updated)  // id2 + id3
 
-        val tx2 = txRepo.getById(id2)!!
-        assertEquals(catFoodId, tx2.categoryId)
-
-        val tx3 = txRepo.getById(id3)!!
-        assertEquals(catGroceryId, tx3.categoryId)  // unchanged
+        assertEquals(catFoodId, txRepo.getById(id2)!!.categoryId)
+        assertEquals(catFoodId, txRepo.getById(id3)!!.categoryId)  // fixed
+        assertEquals(null, txRepo.getById(id4)!!.categoryId)        // other merchant untouched
     }
 
     // ── learnCategory: createRule = false ─────────────────────────────────────

@@ -26,7 +26,6 @@ fun SettingsScreen(
     vm: SettingsViewModel = viewModel()
 ) {
     val state           by vm.uiState.collectAsState()
-    val importState     by vm.importState.collectAsState()
     val csvImportState  by vm.csvImportState.collectAsState()
     val driveFolderUri  by vm.driveFolderUri.collectAsState()
     val driveState      by vm.driveBackupState.collectAsState()
@@ -129,29 +128,6 @@ fun SettingsScreen(
                                 Manifest.permission.RECEIVE_SMS
                             )
                         )
-                    }
-                }
-            )
-        }
-
-        item {
-            val (summary, enabled) = when (importState) {
-                is ImportUiState.Loading ->
-                    "Importing…" to false
-                is ImportUiState.Success ->
-                    (importState as ImportUiState.Success).message to true
-                is ImportUiState.Error ->
-                    "Error: ${(importState as ImportUiState.Error).message}" to true
-                else ->
-                    "Run tools/sms_classify.py, then tap here" to true
-            }
-            SettingsItem(
-                icon    = Icons.Filled.AutoAwesome,
-                title   = "Import AI Classifications",
-                summary = summary,
-                onClick = {
-                    if (enabled) {
-                        vm.importOllamaClassifications()
                     }
                 }
             )

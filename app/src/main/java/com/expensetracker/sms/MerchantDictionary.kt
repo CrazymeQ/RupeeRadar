@@ -130,18 +130,5 @@ class MerchantDictionary private constructor(
             "APPLE MUSIC", "GOOGLE ONE"
         )
 
-        /**
-         * Utility provider keywords — used by [ExpenseCategorizer] for a
-         * pre-dictionary body-text check (these are not in the ML training data).
-         */
-        val UTILITY_KEYWORDS = setOf(
-            "AIRTEL", "AIRTEL BROADBAND",
-            "JIO", "JIO FIBER",
-            "BSNL", "MTNL",
-            "VI ", "VODAFONE IDEA",
-            "TATA POWER", "ADANI ELECTRICITY", "TORRENT POWER",
-            "BESCOM", "MSEDCL", "KSEB", "CESC", "WBSEDCL", "UPPCL", "TANGEDCO",
-            "MAHANAGAR GAS", "INDRAPRASTHA GAS", "GUJARAT GAS"
-        )
     }
 }

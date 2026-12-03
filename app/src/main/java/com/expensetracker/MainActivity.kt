@@ -1,6 +1,7 @@
 package com.expensetracker
 
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -38,6 +39,11 @@ import com.expensetracker.ui.theme.RupeeRadarTheme
  */
 class MainActivity : AppCompatActivity() {
 
+    private companion object {
+        /** Background time after which the app lock asks again. */
+        const val RELOCK_GRACE_MS = 30_000L
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -62,6 +68,7 @@ class MainActivity : AppCompatActivity() {
             mutableStateOf(if (lockEnabled) null else true)
         }
         var authError by remember { mutableStateOf<String?>(null) }
+        var everUnlocked by remember { mutableStateOf(!lockEnabled) }
 
         fun showPrompt() {
             authState = null
@@ -69,39 +76,51 @@ class MainActivity : AppCompatActivity() {
                 activity   = this@MainActivity,
                 title      = "Unlock Expense Tracker",
                 subtitle   = "Confirm your identity to continue",
-                onSuccess  = { authState = true;  authError = null },
+                onSuccess  = { authState = true; authError = null; everUnlocked = true },
                 onFailure  = { msg -> authState = false; authError = msg }
             )
         }
 
-        // Show biometric on first launch and each time app returns from background.
+        // Show biometric on first launch, and again whenever the app returns from
+        // more than RELOCK_GRACE_MS in the background. The short grace period keeps
+        // system pickers (backup folder, CSV file) from triggering a re-lock.
+        // The lock setting is re-read on every return so toggling it in Settings
+        // takes effect without restarting the app.
         val lifecycleOwner = LocalLifecycleOwner.current
-        DisposableEffect(lifecycleOwner, lockEnabled) {
-            if (!lockEnabled) return@DisposableEffect onDispose {}
-            showPrompt()  // initial auth on first composition
+        DisposableEffect(lifecycleOwner) {
+            var backgroundedAt = 0L
+            // addObserver replays ON_START for the current state, which covers
+            // the initial prompt on first launch.
             val observer = LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_START && authState != true) showPrompt()
+                when (event) {
+                    Lifecycle.Event.ON_STOP ->
+                        backgroundedAt = SystemClock.elapsedRealtime()
+                    Lifecycle.Event.ON_START -> {
+                        if (AppLockPrefs.isEnabled(this@MainActivity)) {
+                            val awayTooLong = backgroundedAt != 0L &&
+                                SystemClock.elapsedRealtime() - backgroundedAt > RELOCK_GRACE_MS
+                            if (authState != true || awayTooLong) showPrompt()
+                        }
+                    }
+                    else -> Unit
+                }
             }
             lifecycleOwner.lifecycle.addObserver(observer)
             onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
         }
 
-        when (authState) {
-            true  -> AppNavHost()   // Authenticated — show the app
-            false -> LockedScreen(
-                errorMessage = authError,
-                onRetry      = {
-                    authState = null
-                    authError = null
-                    BiometricHelper.authenticate(
-                        activity   = this,
-                        title      = "Unlock Expense Tracker",
-                        onSuccess  = { authState = true; authError = null },
-                        onFailure  = { msg -> authState = false; authError = msg }
-                    )
-                }
-            )
-            null  -> LoadingScreen()
+        // Once unlocked, the app stays composed underneath the lock screen so a
+        // re-lock doesn't throw away the screen the user was on.
+        Box(Modifier.fillMaxSize()) {
+            if (everUnlocked) AppNavHost()
+            when (authState) {
+                true  -> Unit
+                false -> LockedScreen(
+                    errorMessage = authError,
+                    onRetry      = { authError = null; showPrompt() }
+                )
+                null  -> LoadingScreen()
+            }
         }
     }
 }

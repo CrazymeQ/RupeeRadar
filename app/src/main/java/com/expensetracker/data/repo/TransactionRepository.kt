@@ -47,6 +47,10 @@ class TransactionRepository(private val dao: TransactionDao) {
     suspend fun applyRuleToUncategorised(merchantPattern: String, categoryId: Long): Int =
         dao.applyRuleToUncategorised(merchantPattern, categoryId)
 
+    /** Apply a user-taught rule to all matching transactions (overwrites auto categories). */
+    suspend fun applyUserRule(merchantPattern: String, categoryId: Long): Int =
+        dao.applyUserRule(merchantPattern, categoryId)
+
     /** Clears needsReview without changing categoryId ("Skip" on review screen). */
     suspend fun skipReview(id: Long) = dao.skipReview(id)
 
@@ -93,13 +97,18 @@ class TransactionRepository(private val dao: TransactionDao) {
         occurredAt: Long,
         isExpense: Boolean,
         accountTail: String?,
+        source: String,
+        sender: String?,
         windowMs: Long = 5 * 60 * 1000L   // ±5 minutes
     ): Boolean = dao.countFuzzyDuplicates(
         amount      = amount,
         isExpense   = isExpense,
+        occurredAt  = occurredAt,
         fromMs      = occurredAt - windowMs,
         toMs        = occurredAt + windowMs,
-        accountTail = accountTail
+        accountTail = accountTail,
+        source      = source,
+        sender      = sender
     ) > 0
 
     // ── Analytics aggregates ─────────────────────────────────────────────────

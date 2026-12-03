@@ -32,5 +32,4 @@ object RupeeShape {
     val xl       = RoundedCornerShape(24.dp)
     val xxl      = RoundedCornerShape(28.dp)
     val pill     = RoundedCornerShape(percent = 50)
-    val sheetTop = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 }

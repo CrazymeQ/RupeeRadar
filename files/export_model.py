@@ -3,7 +3,7 @@ Export the trained sklearn pipeline (model.pkl) to a JSON file that the
 Android app can load at runtime without any Python or sklearn dependency.
 
 Run once from the files/ directory:
-    cd "/Users/ayushsahu/Desktop/untitled folder/ExpenseTracker/files"
+    cd "path/to/repo/files"
     python3 export_model.py
 
 Outputs:

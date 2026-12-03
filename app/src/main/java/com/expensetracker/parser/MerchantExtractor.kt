@@ -53,7 +53,7 @@ object MerchantExtractor {
 
     // ── Pattern 5: "; <MERCHANT>" (ICICI semicolon format) ────────────────
     // "debited with INR 399; Netflix India is the merchant"
-    // "debited for Rs 20; MOHAMMED FAROOQ credited. UPI:..."
+    // "debited for Rs 20; SURESH PATEL credited. UPI:..."
     private val SEMICOLON_REGEX = Regex(
         """(?i);\s*([A-Za-z][A-Za-z0-9 &.'_\-]{1,35}?)(?:\s+is the merchant\b|\s+on\b|\s+credited\b|\.|${'$'})"""
     )

@@ -43,7 +43,6 @@ A 3-stage offline pipeline runs entirely on-device:
 - **Background work:** WorkManager
 - **Charts:** MPAndroidChart
 - **ML:** scikit-learn (training, exported via `pickle` → on-device inference)
-- **Optional historical bootstrap:** Ollama running `llama3.2` locally on user's laptop, piped to the device via ADB
 - **Backup:** AES-256 encrypted local file + optional sync to Google Drive / Dropbox via Storage Access Framework
 - **Min SDK:** 26 (Android 8+)
 - **Package:** `com.expensetracker`
@@ -51,7 +50,6 @@ A 3-stage offline pipeline runs entirely on-device:
 ## Key engineering decisions
 
 - **Zero internet permission** — declared at the manifest level, not as a runtime preference. No SDK can ever phone home.
-- **One-time Ollama bootstrap** (`tools/sms_classify.py`) — to populate a new install with the user's full historical transaction database, run a one-time script that uses ADB to pull all SMS from the connected Android device, classifies them with a locally-hosted `llama3.2` instance, and pushes the resulting `classified_sms.json` into the app's sandboxed external files directory. The user then taps "Import AI Classifications" in Settings. No SMS ever touches a remote service.
 - **3-stage pipeline degrades gracefully** — deterministic dictionary in microseconds for common merchants, TF-IDF for the long tail, user rules that immediately rewrite history when triggered.
 - **Privacy-respecting backups** — AES-256 encryption locally; cloud sync routes through Android's folder-picker API so the user picks which cloud (or none).
 
@@ -80,8 +78,6 @@ ExpenseTracker/
 │   ├── sms_parser.py
 │   ├── generate_data.py
 │   └── merchant_dictionary.csv
-├── tools/
-│   └── sms_classify.py           # One-time Ollama bootstrap via ADB
 ├── PRODUCT_DESIGN_BRIEF.md       # Full PRD
 └── build.gradle.kts
 ```
@@ -94,17 +90,10 @@ ExpenseTracker/
 
 # Install on connected device
 adb install app/build/outputs/apk/debug/app-debug.apk
-
-# (Optional) bootstrap historical SMS using local Ollama
-ollama pull llama3.2
-ollama serve &
-python3 tools/sms_classify.py
-# Then in the app: Settings → Import AI Classifications
 ```
 
 ## What's NOT in this repo (gitignored)
 
-- `classified_sms.json` — real bank SMS data
 - `files/sms_training_data.xlsx` / `files/training_data.csv` — real SMS used for model training
 - `files/model.pkl` / `files/model.json` — trained model derived from personal data
 - `local.properties` — local SDK paths

@@ -78,9 +78,10 @@ object DirectionClassifier {
         // Low-balance / service alerts
         "insufficient balance", "account blocked",
         "service suspended", "service interrupted", "low balance alert",
-        // Statement / balance summary (not a live transaction)
+        // Statement summary (not a live transaction).
+        // NOTE: "available/closing balance" are deliberately NOT here — many
+        // genuine debit alerts end with "Available Balance: Rs.X".
         "statement for", "your statement", "account statement",
-        "closing balance", "opening balance", "available balance",
         "total outstanding", "outstanding amount",
         "total due", "amount due",
         // KYC / compliance
@@ -99,6 +100,7 @@ object DirectionClassifier {
     private val DEBIT_SUBSTRINGS = listOf(
         "debited", "debit",
         "spent", "paid", "payment done", "payment successful", "successfully paid",
+        "payment made", "done via",     // "Payment of Rs.1,200 done via PhonePe"
         "purchase", "purchased",
         "charged",
         "withdrawn", "withdrawal",

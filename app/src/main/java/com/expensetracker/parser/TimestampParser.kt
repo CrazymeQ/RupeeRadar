@@ -44,17 +44,6 @@ object TimestampParser {
     // ─────────────────────────────────────────────────────────────────────────
 
     /**
-     * Returns the parsed date combined with [receivedAt]'s time-of-day, or null.
-     * Used for display (`occurredAt`).
-     */
-    fun parse(body: String, receivedAt: Long): Long? {
-        return tryDmyAlpha(body, receivedAt)
-            ?: tryDmyNum(body, receivedAt)
-            ?: tryDmySpace(body, receivedAt)
-            ?: tryMyAlpha(body, receivedAt)
-    }
-
-    /**
      * Returns start-of-day (midnight) for the date found in [body], or null.
      * Used for hash computation — stable regardless of when the SMS/notification arrived.
      */
@@ -65,64 +54,11 @@ object TimestampParser {
             ?: tryMyAlphaDay(body)
     }
 
-    private fun tryDmyAlpha(body: String, receivedAt: Long): Long? {
-        val m     = DMY_ALPHA.find(body) ?: return null
-        val day   = m.groupValues[1].toIntOrNull() ?: return null
-        val month = MONTHS[m.groupValues[2].lowercase()] ?: return null
-        val year  = normaliseYear(m.groupValues[3].toIntOrNull() ?: return null)
-        return buildEpoch(year, month, day, receivedAt)
-    }
-
-    private fun tryDmyNum(body: String, receivedAt: Long): Long? {
-        val m     = DMY_NUM.find(body) ?: return null
-        val day   = m.groupValues[1].toIntOrNull() ?: return null
-        val month = m.groupValues[2].toIntOrNull() ?: return null
-        val year  = normaliseYear(m.groupValues[3].toIntOrNull() ?: return null)
-        if (month > 12 || day > 31) return null
-        return buildEpoch(year, month, day, receivedAt)
-    }
-
-    private fun tryDmySpace(body: String, receivedAt: Long): Long? {
-        val m     = DMY_SPACE.find(body) ?: return null
-        val day   = m.groupValues[1].toIntOrNull() ?: return null
-        val month = MONTHS[m.groupValues[2].lowercase()] ?: return null
-        val year  = normaliseYear(m.groupValues[3].toIntOrNull() ?: return null)
-        return buildEpoch(year, month, day, receivedAt)
-    }
-
-    private fun tryMyAlpha(body: String, receivedAt: Long): Long? {
-        val m     = MY_ALPHA.find(body) ?: return null
-        val month = MONTHS[m.groupValues[1].lowercase()] ?: return null
-        val day   = m.groupValues[2].toIntOrNull() ?: return null
-        val year  = Calendar.getInstance().get(Calendar.YEAR)
-        return buildEpoch(year, month, day, receivedAt)
-    }
-
     /** Expand 2-digit years: 23 → 2023. */
     private fun normaliseYear(y: Int): Int = when {
         y >= 100 -> y
         y >= 70  -> 1900 + y
         else     -> 2000 + y
-    }
-
-    /**
-     * Build an epoch millis for the given date, preserving the hour/minute
-     * from [receivedAt] so the displayed time reflects when the message arrived.
-     */
-    private fun buildEpoch(year: Int, month: Int, day: Int, receivedAt: Long): Long? {
-        if (day < 1 || day > 31 || month < 1 || month > 12) return null
-        return try {
-            val recv = Calendar.getInstance().apply { timeInMillis = receivedAt }
-            val cal  = Calendar.getInstance()
-            cal.set(year, month - 1, day,
-                recv.get(Calendar.HOUR_OF_DAY),
-                recv.get(Calendar.MINUTE),
-                recv.get(Calendar.SECOND))
-            cal.set(Calendar.MILLISECOND, 0)
-            cal.timeInMillis
-        } catch (_: Exception) {
-            null
-        }
     }
 
     /** Midnight of the given date — stable anchor for hash computation. */

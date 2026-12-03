@@ -112,7 +112,6 @@ private fun AddBudgetSheet(
     var selectedCat  by remember { mutableStateOf<CategoryEntity?>(null) }
     var limitText    by remember { mutableStateOf("") }
     var expanded     by remember { mutableStateOf(false) }
-    val isTotalBudget = selectedCat == null
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(

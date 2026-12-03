@@ -20,12 +20,6 @@ data class DailySpend(
     val total: Double
 )
 
-/** Total spend grouped by ISO week "YYYY-WW" (for surge detection). */
-data class WeeklySpend(
-    val week: String,
-    val total: Double
-)
-
 /** Category + week pair for per-category surge computation. */
 data class CategoryWeekSpend(
     @ColumnInfo(name = "category_id") val categoryId: Long?,

@@ -65,6 +65,22 @@ interface TransactionDao {
     """)
     suspend fun applyRuleToUncategorised(merchantPattern: String, categoryId: Long): Int
 
+    /**
+     * User-taught rule ("Always categorise X as Y"): re-categorise EVERY
+     * transaction whose merchant matches, including ones the automatic
+     * categoriser already put in a (wrong) category.
+     */
+    @Query("""
+        UPDATE transactions
+        SET    category_id  = :categoryId,
+               confidence   = 1.0,
+               needs_review = 0
+        WHERE  merchant IS NOT NULL
+          AND  lower(merchant) LIKE '%' || lower(:merchantPattern) || '%'
+          AND  (category_id IS NULL OR category_id != :categoryId OR needs_review = 1)
+    """)
+    suspend fun applyUserRule(merchantPattern: String, categoryId: Long): Int
+
     @Query("DELETE FROM transactions WHERE id = :id")
     suspend fun deleteById(id: Long)
 
@@ -178,9 +194,13 @@ interface TransactionDao {
     suspend fun findByAmountAndDay(amount: Double, dayStart: Long, dayEnd: Long): TransactionEntity?
 
     /**
-     * Fuzzy near-duplicate check: same amount ± 0.01, same account tail (or both null),
-     * same expense direction, within the given time window.
-     * Used to deduplicate notification + SMS pairs for the same real transaction.
+     * Fuzzy near-duplicate check: same amount ± 0.01, same expense direction,
+     * compatible account tail, within the given time window — AND reported by a
+     * different source/sender (e.g. bank SMS + UPI app notification for one
+     * payment), or at the exact same instant (the same message read twice).
+     *
+     * Two alerts from the SAME sender minutes apart are two real payments
+     * (e.g. two ₹20 chai payments) and are NOT treated as duplicates.
      */
     @Query("""
         SELECT COUNT(*) FROM transactions
@@ -192,12 +212,20 @@ interface TransactionDao {
                OR account_tail IS NULL
                OR account_tail = :accountTail
           )
+          AND  (
+               occurred_at = :occurredAt
+               OR raw_source != :source
+               OR IFNULL(raw_sender, '') != IFNULL(:sender, '')
+          )
     """)
     suspend fun countFuzzyDuplicates(
         amount: Double,
         isExpense: Boolean,
+        occurredAt: Long,
         fromMs: Long,
         toMs: Long,
-        accountTail: String?
+        accountTail: String?,
+        source: String,
+        sender: String?
     ): Int
 }

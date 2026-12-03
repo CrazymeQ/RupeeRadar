@@ -402,6 +402,26 @@ class TransactionParserTest {
     }
 
     @Test
+    fun hashDiffersForSameDayPaymentsAtDifferentTimes() {
+        // Two genuine ₹20 payments to the same shop on the same day must not
+        // collapse into one row.
+        val sms = "Rs.20 debited from a/c XX4321 at Chai Point on 15-11-23"
+        val morning = parser.parse(sms, null, receivedAt = NOW, source = "SMS")
+        val evening = parser.parse(sms, null, receivedAt = NOW + 9 * 3_600_000L, source = "SMS")
+        assertNotEquals(
+            ((morning as ParseResult.Success).candidate).hash,
+            ((evening as ParseResult.Success).candidate).hash
+        )
+    }
+
+    @Test
+    fun debitWithAvailableBalance_isNotRejectedAsPromo() {
+        val tx = success("Rs.450 debited from a/c XX4321 to Ola on 15 Nov 2023. Available Balance: Rs.2,000")
+        assertTrue(tx.isExpense)
+        assertEquals(450.0, tx.amount, 0.001)
+    }
+
+    @Test
     fun hashDiffersBetweenDifferentAmounts() {
         val t1 = success("Rs.500 debited from a/c XX4321 at Swiggy on 15-11-23")
         val t2 = success("Rs.600 debited from a/c XX4321 at Swiggy on 15-11-23")

@@ -28,16 +28,6 @@ package com.expensetracker.parser
  */
 class TransactionParser {
 
-    private fun startOfDay(epochMs: Long): Long {
-        val cal = java.util.Calendar.getInstance()
-        cal.timeInMillis = epochMs
-        cal.set(java.util.Calendar.HOUR_OF_DAY, 0)
-        cal.set(java.util.Calendar.MINUTE, 0)
-        cal.set(java.util.Calendar.SECOND, 0)
-        cal.set(java.util.Calendar.MILLISECOND, 0)
-        return cal.timeInMillis
-    }
-
     companion object {
         /** Regex that detects the presence of any currency token. */
         private val HAS_CURRENCY = Regex("""(?:Rs\.?|INR|₹)""", RegexOption.IGNORE_CASE)
@@ -90,13 +80,14 @@ class TransactionParser {
         val dateFromBody = TimestampParser.parseStartOfDay(body) != null
 
         // ── Step 7: Dedup hash ────────────────────────────────────────────────
-        // Hash reference: start-of-day from body date (or receivedAt day if not found).
-        // This is stable across SMS + notification pairs for the same transaction
-        // regardless of the few seconds/minutes between their arrival times.
-        val hashRefTime = TimestampParser.parseStartOfDay(body) ?: startOfDay(receivedAt)
+        // Hash reference: the minute the message arrived. Re-reading the same SMS
+        // (backfill re-runs) gives the same hash, while two genuine same-day
+        // payments of the same amount to the same merchant stay distinct.
+        // SMS + notification pairs for one payment arrive at different times;
+        // those are caught by the fuzzy duplicate check in the ingestion pipeline.
         val hash = HashComputer.compute(
             amount      = amountResult.amount,
-            occurredAt  = hashRefTime,
+            occurredAt  = receivedAt,
             accountTail = accountTail,
             merchant    = merchant
         )

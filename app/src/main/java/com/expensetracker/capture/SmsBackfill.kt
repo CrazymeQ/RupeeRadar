@@ -29,8 +29,8 @@ class SmsBackfill(
 
     companion object {
         private const val TAG = "SmsBackfill"
-        private const val LOOKBACK_DAYS  = 90L
-        private const val MAX_MESSAGES   = 1_000
+        private const val LOOKBACK_DAYS  = 365L
+        private const val MAX_MESSAGES   = 5_000
         private val SMS_URI  = Uri.parse("content://sms/inbox")
         private val PROJECTION = arrayOf("_id", "address", "body", "date")
     }

@@ -77,7 +77,7 @@ class CryptoHelperTest {
     fun decrypt_corruptedCiphertext_throws() {
         val blob = CryptoHelper.encrypt("data".toByteArray(), passphrase.copyOf())
         // Flip the last byte (auth tag region)
-        blob[blob.size - 1] = blob[blob.size - 1].xor(0xFF.toByte())
+        blob[blob.size - 1] = (blob[blob.size - 1].toInt() xor 0xFF).toByte()
         CryptoHelper.decrypt(blob, passphrase.copyOf())
     }
 

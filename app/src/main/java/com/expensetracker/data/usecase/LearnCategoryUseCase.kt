@@ -15,8 +15,8 @@ import com.expensetracker.data.repo.TransactionRepository
  *  1. Updates the reviewed transaction (categoryId, confidence=1.0, needsReview=false).
  *  2. Optionally creates a USER_TAUGHT rule so the same merchant is auto-categorised
  *     in the future (the "Always categorise X as Y" toggle, on by default).
- *  3. Runs a background SQL pass applying the new rule to all currently-uncategorised
- *     transactions whose merchant matches (§7 step 3).
+ *  3. Re-categorises every past transaction whose merchant matches the new rule,
+ *     including ones the automatic categoriser had put in a different category.
  *
  * [reapplyAllMerchantRules] is a utility that applies every existing
  * MERCHANT_CONTAINS rule to uncategorised transactions — useful after the
@@ -68,12 +68,14 @@ class LearnCategoryUseCase(
         val ruleId = ruleRepository.insert(rule)
         AppLog.d(TAG, "Upserted USER_TAUGHT rule id=$ruleId pattern='${merchant.trim()}'")
 
-        // ── Step 3: Background pass — re-categorise existing rows ─────────
-        val updated = transactionRepository.applyRuleToUncategorised(
+        // ── Step 3: Re-categorise every past transaction from this merchant ─
+        // Includes rows the auto-categoriser already (mis)filed, not just
+        // uncategorised ones — "always categorise X as Y" means always.
+        val updated = transactionRepository.applyUserRule(
             merchantPattern = merchant.trim(),
             categoryId      = categoryId
         )
-        AppLog.d(TAG, "Background pass updated $updated uncategorised transactions")
+        AppLog.d(TAG, "Re-categorised $updated past transactions for '${merchant.trim()}'")
 
         return updated
     }

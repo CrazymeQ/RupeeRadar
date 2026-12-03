@@ -1,29 +1,17 @@
 package com.expensetracker.ui.util
 
-import java.text.NumberFormat
+import com.expensetracker.money.Money
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 object FormatUtils {
 
-    private val inrFormatter: NumberFormat = NumberFormat.getCurrencyInstance(Locale("en", "IN"))
+    /** Format paise as "₹1,23,456" / "₹1,23,456.78" (Indian grouping). */
+    fun formatInr(paise: Long): String = Money.format(paise)
 
-    /** Format as "₹1,23,456" (Indian number format, no decimal for whole numbers). */
-    fun formatInr(amount: Double): String {
-        return if (amount % 1.0 == 0.0) {
-            inrFormatter.format(amount).replace(".00", "")
-        } else {
-            inrFormatter.format(amount)
-        }
-    }
-
-    /** Format as "₹1.2K", "₹45.6K", "₹1.2L" for compact display on charts. */
-    fun formatInrCompact(amount: Double): String = when {
-        amount >= 100_000 -> "₹${"%.1f".format(amount / 100_000)}L"
-        amount >= 1_000   -> "₹${"%.1f".format(amount / 1_000)}K"
-        else              -> "₹${amount.toInt()}"
-    }
+    /** Compact "₹950", "₹1.2K", "₹1.2L" for charts and small cards. */
+    fun formatInrCompact(paise: Long): String = Money.formatCompact(paise)
 
     private val dayDateFmt   = SimpleDateFormat("EEE, d MMM", Locale.getDefault())
     private val fullDateFmt  = SimpleDateFormat("d MMM yyyy, h:mm a", Locale.getDefault())

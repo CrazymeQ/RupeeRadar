@@ -1,5 +1,6 @@
 package com.expensetracker.ui.review
 
+import com.expensetracker.data.db.isDebit
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -110,10 +111,10 @@ private fun ReviewCard(
                     )
                 }
                 Text(
-                    (if (tx.isExpense) "- " else "+ ") + FormatUtils.formatInr(tx.amount),
+                    (if (tx.isDebit) "- " else "+ ") + FormatUtils.formatInr(tx.amountPaise),
                     style      = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color      = if (tx.isExpense) MaterialTheme.colorScheme.error
+                    color      = if (tx.isDebit) MaterialTheme.colorScheme.error
                                  else MaterialTheme.colorScheme.tertiary
                 )
             }

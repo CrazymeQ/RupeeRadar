@@ -92,6 +92,9 @@ android {
     }
 }
 
+// MigrationTestHelper reads the exported schemas from androidTest assets.
+android.sourceSets.getByName("androidTest").assets.srcDir("$projectDir/schemas")
+
 // ── KSP arguments for Room ───────────────────────────────────────────────────
 ksp {
     // Export schema JSON files so migration tests can diff them between versions.

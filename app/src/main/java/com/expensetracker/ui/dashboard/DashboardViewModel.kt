@@ -7,7 +7,9 @@ import com.expensetracker.ExpenseApp
 import com.expensetracker.data.db.BudgetEntity
 import com.expensetracker.data.db.CategoryEntity
 import com.expensetracker.data.db.CategorySum
+import com.expensetracker.data.db.SpendView
 import com.expensetracker.data.db.TransactionEntity
+import com.expensetracker.data.db.isDebit
 import com.expensetracker.ui.util.FormatUtils
 import com.expensetracker.ui.util.Timeframe
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,22 +26,22 @@ enum class BankFilter(val label: String) {
     ALL("All"), HDFC("HDFC"), ICICI("ICICI"), SBI("SBI"), OTHERS("Others")
 }
 
-data class WeekDay(val label: String, val spend: Double, val isToday: Boolean)
+data class WeekDay(val label: String, val spendPaise: Long, val isToday: Boolean)
 
 data class DashboardUiState(
     val timeframe: Timeframe                        = Timeframe.ThisMonth,
     val tabMode: TabMode                            = TabMode.EXPENSE,
     val bankFilter: BankFilter                      = BankFilter.ALL,
     // Summary stats (always for current day/week, independent of timeframe)
-    val todaySpend: Double                          = 0.0,
-    val yesterdaySpend: Double                      = 0.0,
-    val weekSpend: Double                           = 0.0,
+    val todaySpend: Long                            = 0L,      // paise
+    val yesterdaySpend: Long                        = 0L,
+    val weekSpend: Long                             = 0L,
     val weekDays: List<WeekDay>                     = emptyList(),
     val weekOffset: Int                             = 0,      // 0 = this week, -1 = last week, …
     val weekLabel: String                           = "This Week",
     // Main content (filtered by timeframe)
-    val totalSpend: Double                          = 0.0,
-    val totalIncome: Double                         = 0.0,
+    val totalSpend: Long                            = 0L,      // paise, net of refunds
+    val totalIncome: Long                           = 0L,
     val reviewCount: Int                            = 0,
     val categorySpend: List<CategorySum>            = emptyList(),
     val categories: List<CategoryEntity>            = emptyList(),
@@ -82,79 +84,74 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
             weekOffset  = 0
         ))
 
+    /** Snapshot of the data flows, before the review count is joined in. */
+    private data class Inputs(
+        val params: FilterParams,
+        val allTxs: List<TransactionEntity>,
+        val spendRows: List<SpendView>,
+        val categories: List<CategoryEntity>,
+        val budgets: List<BudgetEntity>
+    )
+
     val uiState: StateFlow<DashboardUiState> =
-        // Combine 5 stable flows — NO flatMapLatest, NO inner combine.
-        // Every flow here is a hot/stable Flow that never gets cancelled
-        // and re-created. All date-range and bank filtering is done
-        // in-memory on the full transaction list.
+        // Totals, charts and budget progress come ONLY from spend_view rows
+        // (shared inclusion filter); the transaction list is just for "recent".
         combine(
             _params,
             container.transactionRepository.observeAll(),
+            container.spendRepository.observeRows(Long.MIN_VALUE, Long.MAX_VALUE),
             container.categoryRepository.observeAll(),
-            container.budgetRepository.observeAll(),
-            container.transactionRepository.observeReviewCount()
-        ) { params, allTxs, categories, budgets, reviewCount ->
+            container.budgetRepository.observeAll()
+        ) { params, allTxs, spendRows, categories, budgets ->
+            Inputs(params, allTxs, spendRows, categories, budgets)
+        }.combine(container.transactionRepository.observeReviewCount()) { input, reviewCount ->
+            val params = input.params
 
-            // ── Compute date ranges on every emission ────────────────────────
+            // ── Date ranges ──────────────────────────────────────────────────
             val (tfFrom, tfTo)               = params.timeframe.toRange()
             val (todayFrom, todayTo)         = Timeframe.Today.toRange()
             val (ystFrom, ystTo)             = Timeframe.Yesterday.toRange()
             val (thisWeekFrom, thisWeekTo)   = Timeframe.ThisWeek.toRange()
             val (chartWeekFrom, chartWeekTo) = weekRangeForOffset(params.weekOffset)
 
-            // ── Filter in-memory by individual date ranges ──────────────────
-            val tfTxs        = allTxs.filter { it.occurredAt in tfFrom..tfTo }
-            val allWeekTxs   = allTxs.filter { it.occurredAt in thisWeekFrom..thisWeekTo }
-            val bankChartTxs = allTxs.filter { it.occurredAt in chartWeekFrom..chartWeekTo }
+            // ── Countable rows (spend_view) for the selected bank ────────────
+            val bankRows  = input.spendRows.filter { matchesBank(it.rawSender, params.bankFilter) }
+            val spendRows = bankRows.filter { it.kind == SpendView.KIND_SPEND }
+            fun spendIn(from: Long, to: Long) =
+                spendRows.filter { it.occurredAt in from..to }.sumOf { it.amountPaise }
 
-            // ── Apply bank filter to each slice ─────────────────────────────
-            val bankTfTxs = tfTxs
-                .filter { matchesBank(it.rawSender, params.bankFilter) }
-                .sortedByDescending { it.occurredAt }
-            val bankThisWeekTxs = allWeekTxs
-                .filter { matchesBank(it.rawSender, params.bankFilter) && it.occurredAt in thisWeekFrom..thisWeekTo }
-            val bankChartFiltered = bankChartTxs
-                .filter { matchesBank(it.rawSender, params.bankFilter) }
-
-            val expenses = bankTfTxs.filter { it.isExpense }
-            val income   = bankTfTxs.filter { !it.isExpense }
-
-            // ── Summary stats (always this week) ────────────────────────────
-            val todaySpend     = bankThisWeekTxs
-                .filter { it.isExpense && it.occurredAt in todayFrom..todayTo }
-                .sumOf { it.amount }
-            val yesterdaySpend = bankThisWeekTxs
-                .filter { it.isExpense && it.occurredAt in ystFrom..ystTo }
-                .sumOf { it.amount }
-            val weekSpend = bankThisWeekTxs
-                .filter { it.isExpense }
-                .sumOf { it.amount }
-
-            // ── Per-category spend ───────────────────────────────────────────
-            val catSpend = expenses
-                .filter { it.categoryId != null }
+            val tfRows    = bankRows.filter { it.occurredAt in tfFrom..tfTo }
+            val catSpend  = tfRows
+                .filter { it.kind == SpendView.KIND_SPEND && it.categoryId != null }
                 .groupBy { it.categoryId!! }
-                .map { (catId, list) -> CategorySum(catId, list.sumOf { it.amount }) }
+                .map { (catId, rows) -> CategorySum(catId, rows.sumOf { it.amountPaise }) }
+                .filter { it.total > 0 }
                 .sortedByDescending { it.total }
+
+            // ── Recent list (ledger rows, not totals) ────────────────────────
+            val recent = input.allTxs
+                .filter { it.occurredAt in tfFrom..tfTo && matchesBank(it.rawSender, params.bankFilter) }
+                .filter { if (params.tabMode == TabMode.EXPENSE) it.isDebit else !it.isDebit }
+                .sortedByDescending { it.occurredAt }
+                .take(15)
 
             DashboardUiState(
                 timeframe          = params.timeframe,
                 tabMode            = params.tabMode,
                 bankFilter         = params.bankFilter,
-                todaySpend         = todaySpend,
-                yesterdaySpend     = yesterdaySpend,
-                weekSpend          = weekSpend,
-                weekDays           = buildWeekDays(bankChartFiltered, params.weekOffset),
+                todaySpend         = spendIn(todayFrom, todayTo),
+                yesterdaySpend     = spendIn(ystFrom, ystTo),
+                weekSpend          = spendIn(thisWeekFrom, thisWeekTo),
+                weekDays           = buildWeekDays(spendRows, chartWeekFrom),
                 weekOffset         = params.weekOffset,
                 weekLabel          = weekLabelForOffset(params.weekOffset, chartWeekFrom, chartWeekTo),
-                totalSpend         = expenses.sumOf { it.amount },
-                totalIncome        = income.sumOf { it.amount },
+                totalSpend         = tfRows.filter { it.kind == SpendView.KIND_SPEND }.sumOf { it.amountPaise },
+                totalIncome        = tfRows.filter { it.kind == SpendView.KIND_INCOME }.sumOf { it.amountPaise },
                 reviewCount        = reviewCount,
                 categorySpend      = catSpend,
-                categories         = categories,
-                budgets            = budgets,
-                recentTransactions = if (params.tabMode == TabMode.EXPENSE) expenses.take(15)
-                                     else income.take(15),
+                categories         = input.categories,
+                budgets            = input.budgets,
+                recentTransactions = recent,
                 isLoading          = false
             )
         }
@@ -204,30 +201,22 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun buildWeekDays(weekTxs: List<TransactionEntity>, offsetWeeks: Int): List<WeekDay> {
-        val todayCal       = Calendar.getInstance()
-        val todayDayOfYear = todayCal.get(Calendar.DAY_OF_YEAR)
-        val todayYear      = todayCal.get(Calendar.YEAR)
-
-        // Start of the chart week (Monday)
-        val dow    = todayCal.get(Calendar.DAY_OF_WEEK)
-        val offset = if (dow == Calendar.SUNDAY) 6 else dow - Calendar.MONDAY
-        todayCal.add(Calendar.DAY_OF_YEAR, -offset)
-        todayCal.add(Calendar.WEEK_OF_YEAR, offsetWeeks)
-        todayCal.set(Calendar.HOUR_OF_DAY, 0); todayCal.set(Calendar.MINUTE, 0)
-        todayCal.set(Calendar.SECOND, 0);       todayCal.set(Calendar.MILLISECOND, 0)
-
-        val labels = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+    /** Mon–Sun spend for the chart week starting at [weekStart] (midnight Monday). */
+    private fun buildWeekDays(spendRows: List<SpendView>, weekStart: Long): List<WeekDay> {
+        val todayCal = Calendar.getInstance()
+        val labels   = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
         return (0..6).map { i ->
-            val dayCal = todayCal.clone() as Calendar
-            dayCal.add(Calendar.DAY_OF_YEAR, i)
-            val from  = dayCal.timeInMillis
-            val to    = from + 86_399_999L
-            val spend = weekTxs
-                .filter { it.isExpense && it.occurredAt in from..to }
-                .sumOf { it.amount }
-            val isToday = dayCal.get(Calendar.DAY_OF_YEAR) == todayDayOfYear &&
-                          dayCal.get(Calendar.YEAR) == todayYear
+            val dayCal = Calendar.getInstance().apply {
+                timeInMillis = weekStart
+                add(Calendar.DAY_OF_YEAR, i)
+            }
+            val from = dayCal.timeInMillis
+            dayCal.add(Calendar.DAY_OF_YEAR, 1)
+            val to   = dayCal.timeInMillis - 1      // DST-safe day end
+            dayCal.add(Calendar.DAY_OF_YEAR, -1)
+            val spend   = spendRows.filter { it.occurredAt in from..to }.sumOf { it.amountPaise }
+            val isToday = dayCal.get(Calendar.DAY_OF_YEAR) == todayCal.get(Calendar.DAY_OF_YEAR) &&
+                          dayCal.get(Calendar.YEAR) == todayCal.get(Calendar.YEAR)
             WeekDay(labels[i], spend, isToday)
         }
     }

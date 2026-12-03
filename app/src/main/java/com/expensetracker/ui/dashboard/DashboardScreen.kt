@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.expensetracker.data.db.CategoryEntity
+import com.expensetracker.data.db.isDebit
 import com.expensetracker.ui.common.HeroCard
 import com.expensetracker.ui.common.TimeframeSelector
 import com.expensetracker.ui.common.TransactionRow
@@ -224,12 +225,12 @@ fun DashboardScreen(
             items(state.budgets, key = { "budget_${it.id}" }) { budget ->
                 val cat   = if (budget.categoryId != null) catById[budget.categoryId] else null
                 val spent = if (budget.categoryId != null)
-                    state.categorySpend.firstOrNull { it.categoryId == budget.categoryId }?.total ?: 0.0
+                    state.categorySpend.firstOrNull { it.categoryId == budget.categoryId }?.total ?: 0L
                 else state.totalSpend
                 DashBudgetBar(
                     label = cat?.name ?: "Total",
                     spent = spent,
-                    limit = budget.monthlyLimit,
+                    limit = budget.monthlyLimitPaise,
                     color = if (cat != null) categoryColorFor(cat.colorHex) else BrandViolet
                 )
             }
@@ -272,9 +273,9 @@ fun DashboardScreen(
                     categoryIcon      = ui?.icon ?: Icons.Default.Category,
                     categoryColor     = catColor,
                     categoryColorSoft = catColor.copy(alpha = 0.13f),
-                    amountInr         = FormatUtils.formatInr(tx.amount),
+                    amountInr         = FormatUtils.formatInr(tx.amountPaise),
                     time              = FormatUtils.formatTime(tx.occurredAt),
-                    isExpense         = tx.isExpense,
+                    isExpense         = tx.isDebit,
                     onClick           = { onTransactionClick(tx.id) },
                     modifier          = Modifier.padding(horizontal = Space.md)
                 )
@@ -334,7 +335,7 @@ private fun BankFilterChip(
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
-private fun DashStatCard(label: String, amount: Double, modifier: Modifier = Modifier) {
+private fun DashStatCard(label: String, amount: Long, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .height(Size.statCardHeight)
@@ -404,7 +405,7 @@ private fun WeeklyChartSection(
                 )
                 if (highlightedDay != null) {
                     Text(
-                        text  = "${highlightedDay.label}: ${FormatUtils.formatInr(highlightedDay.spend)}",
+                        text  = "${highlightedDay.label}: ${FormatUtils.formatInr(highlightedDay.spendPaise)}",
                         style = MaterialTheme.typography.labelMedium,
                         color = BrandCoral
                     )
@@ -445,8 +446,8 @@ private fun ComposeBarChart(
     selectedDay: WeekDay?,
     onDayClick: (WeekDay) -> Unit,
 ) {
-    val maxSpend = days.maxOfOrNull { it.spend }
-        .takeIf { it != null && it > 0.0 } ?: 1.0
+    val maxSpend = days.maxOfOrNull { it.spendPaise }
+        .takeIf { it != null && it > 0L } ?: 1L
 
     // Today's bar subtle pulse: alpha 0.80 ↔ 1.0 over 1.5 s
     val infiniteTransition = rememberInfiniteTransition(label = "chartPulse")
@@ -469,7 +470,7 @@ private fun ComposeBarChart(
             horizontalArrangement = Arrangement.spacedBy(Space.xs)
         ) {
             days.forEach { day ->
-                val targetFrac = (day.spend / maxSpend).toFloat().coerceIn(0.04f, 1f)
+                val targetFrac = (day.spendPaise.toFloat() / maxSpend).coerceIn(0.04f, 1f)
                 // Spring-bounce on initial render and when data changes
                 val animFrac by animateFloatAsState(
                     targetValue   = targetFrac,
@@ -608,8 +609,8 @@ private fun ReviewBanner(count: Int, onClick: () -> Unit) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
-private fun DashBudgetBar(label: String, spent: Double, limit: Double, color: Color) {
-    val pct = (spent / limit).coerceIn(0.0, 1.0).toFloat()
+private fun DashBudgetBar(label: String, spent: Long, limit: Long, color: Color) {
+    val pct = if (limit > 0) (spent.toFloat() / limit).coerceIn(0f, 1f) else 0f
     val animPct by animateFloatAsState(
         targetValue   = pct,
         animationSpec = tween(600),
@@ -669,10 +670,10 @@ private fun DashBudgetBar(label: String, spent: Double, limit: Double, color: Co
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
-private fun DashCategorySpendRow(cat: CategoryEntity, spent: Double, total: Double) {
+private fun DashCategorySpendRow(cat: CategoryEntity, spent: Long, total: Long) {
     val ui    = categoryUi(cat.iconKey, cat.colorHex)
     val color = categoryColorFor(cat.colorHex)
-    val pct   = if (total > 0) (spent / total * 100).toInt() else 0
+    val pct   = if (total > 0) (spent * 100 / total).toInt() else 0
 
     Row(
         modifier = Modifier

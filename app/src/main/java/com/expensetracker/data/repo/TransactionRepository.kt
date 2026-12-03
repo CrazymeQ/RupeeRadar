@@ -1,8 +1,6 @@
 package com.expensetracker.data.repo
 
-import com.expensetracker.data.db.CategorySum
-import com.expensetracker.data.db.CategoryWeekSpend
-import com.expensetracker.data.db.DailySpend
+import com.expensetracker.data.db.Direction
 import com.expensetracker.data.db.TransactionDao
 import com.expensetracker.data.db.TransactionEntity
 import kotlinx.coroutines.flow.Flow
@@ -64,11 +62,11 @@ class TransactionRepository(private val dao: TransactionDao) {
         dao.getByHash(hash)
 
     /**
-     * Find the best-matching transaction (closest amount within ±₹0.5) on a
+     * Find the best-matching transaction (closest amount within ±50 paise) on a
      * calendar day. Returns null if no match. Used by CsvImporter.
      */
-    suspend fun findByAmountAndDay(amount: Double, dayStart: Long, dayEnd: Long): TransactionEntity? =
-        dao.findByAmountAndDay(amount, dayStart, dayEnd)
+    suspend fun findByAmountAndDay(amountPaise: Long, dayStart: Long, dayEnd: Long): TransactionEntity? =
+        dao.findByAmountAndDay(amountPaise, dayStart, dayEnd)
 
     suspend fun getById(id: Long): TransactionEntity? =
         dao.getById(id)
@@ -93,16 +91,16 @@ class TransactionRepository(private val dao: TransactionDao) {
      * Used by [TransactionIngestionPipeline] to deduplicate notification + SMS pairs.
      */
     suspend fun hasFuzzyDuplicate(
-        amount: Double,
+        amountPaise: Long,
         occurredAt: Long,
-        isExpense: Boolean,
+        direction: Direction,
         accountTail: String?,
         source: String,
         sender: String?,
         windowMs: Long = 5 * 60 * 1000L   // ±5 minutes
     ): Boolean = dao.countFuzzyDuplicates(
-        amount      = amount,
-        isExpense   = isExpense,
+        amountPaise = amountPaise,
+        direction   = direction,
         occurredAt  = occurredAt,
         fromMs      = occurredAt - windowMs,
         toMs        = occurredAt + windowMs,
@@ -110,18 +108,4 @@ class TransactionRepository(private val dao: TransactionDao) {
         source      = source,
         sender      = sender
     ) > 0
-
-    // ── Analytics aggregates ─────────────────────────────────────────────────
-
-    suspend fun getTotalSpend(from: Long, to: Long): Double =
-        dao.getTotalSpend(from, to)
-
-    suspend fun getSpendByCategory(from: Long, to: Long): List<CategorySum> =
-        dao.getSpendByCategory(from, to)
-
-    suspend fun getDailySpend(from: Long, to: Long): List<DailySpend> =
-        dao.getDailySpend(from, to)
-
-    suspend fun getCategoryWeeklySpend(from: Long, to: Long): List<CategoryWeekSpend> =
-        dao.getCategoryWeeklySpend(from, to)
 }

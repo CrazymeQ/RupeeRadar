@@ -131,3 +131,13 @@ back to plain prefs), `AppLockPrefs`, `BiometricHelper`. Manifest has no INTERNE
    for it on auto-restore, or remove auto-backup.
 7. **Phase 5** — Build the first-launch history scan on the existing `SmsBackfill`/`SmsBackfillWorker`
    (already 365 d, once) instead of a new scanner.
+
+## 4. After Phase 1 (schema v2)
+
+- **Money**: `money/Money.kt` — `parseToPaise`, `format`, `formatCompact`, `toPlainRupees`, `toChartValue` (render-only Float). Entities, DAOs, UI state hold `Long` paise.
+- **DB v2** (`ExpenseDatabase` version 2, `Migrations.ALL`): `transactions` (+ type/direction/status/linking columns), `accounts`, `merchant_rules`, `merchant_aliases`, `recurring`, view `spend_view`.
+- **Totals**: `SpendView` → `SpendDao` → `SpendRepository`. Dashboard and Transactions bucket `observeRows`; Analytics uses the aggregate queries. Nothing else may sum `transactions`.
+- **Accounts**: `parser/AccountIdentity` (sender → institution, body → kind) shared by `AccountRepository.resolve` (live capture) and the migration backfill.
+- **Categorisation provenance**: `categorized_by` = USER_RULE / DICTIONARY (incl. keyword shortcuts) / MODEL / USER_MANUAL / NONE (v1 rows).
+- **Backup format v3**: paise + all v2 fields + accounts; reader accepts v2 (rupees, `is_expense`, `monthly_limit`).
+- Risks closed: Double money (R1), scattered totals (R2), no user-edit guard (R3, guard in place — editing UI is Phase 2), missing indices.

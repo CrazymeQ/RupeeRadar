@@ -1,5 +1,6 @@
 package com.expensetracker.ui.analytics
 
+import com.expensetracker.money.Money
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color as AndroidColor
@@ -230,7 +231,7 @@ private fun TrendLineChart(data: List<DailySpend>) {
                         override fun onValueSelected(e: Entry?, h: Highlight?) {
                             if (e != null) {
                                 val idx = e.x.toInt().coerceIn(0, data.lastIndex)
-                                highlightedLabel = "${FormatUtils.formatInr(e.y.toDouble())}  ${data[idx].day.substring(5)}"
+                                highlightedLabel = "${FormatUtils.formatInr(data[idx].total)}  ${data[idx].day.substring(5)}"
                             }
                         }
                         override fun onNothingSelected() { highlightedLabel = null }
@@ -238,7 +239,7 @@ private fun TrendLineChart(data: List<DailySpend>) {
                 }
             },
             update = { chart ->
-                val entries = data.mapIndexed { i, d -> Entry(i.toFloat(), d.total.toFloat()) }
+                val entries = data.mapIndexed { i, d -> Entry(i.toFloat(), Money.toChartValue(d.total)) }
                 val ds = LineDataSet(entries, "").apply {
                     color             = primaryColor
                     lineWidth         = 2f
@@ -314,7 +315,7 @@ private fun SpendPieChart(
                         override fun onValueSelected(e: Entry?, h: Highlight?) {
                             if (e is PieEntry) {
                                 highlightedLabel = "${e.label}: ${FormatUtils.formatInr(
-                                    data.firstOrNull { catById[it.categoryId]?.name == e.label }?.total ?: 0.0
+                                    data.firstOrNull { catById[it.categoryId]?.name == e.label }?.total ?: 0L
                                 )}"
                             }
                         }
@@ -325,7 +326,7 @@ private fun SpendPieChart(
             update = { chart ->
                 val entries = data.mapNotNull { sum ->
                     val cat = catById[sum.categoryId] ?: return@mapNotNull null
-                    PieEntry(sum.total.toFloat(), cat.name)
+                    PieEntry(Money.toChartValue(sum.total), cat.name)
                 }
                 val colors = data.mapNotNull { sum ->
                     val cat = catById[sum.categoryId] ?: return@mapNotNull null
@@ -407,7 +408,7 @@ private fun SpendBarChart(
                             if (e is BarEntry) {
                                 val idx = e.x.toInt().coerceIn(0, data.lastIndex)
                                 val cat = catById[data[idx].categoryId]?.name ?: ""
-                                highlightedLabel = "$cat: ${FormatUtils.formatInr(e.y.toDouble())}"
+                                highlightedLabel = "$cat: ${FormatUtils.formatInr(data[idx].total)}"
                             }
                         }
                         override fun onNothingSelected() { highlightedLabel = null }
@@ -415,7 +416,7 @@ private fun SpendBarChart(
                 }
             },
             update = { chart ->
-                val entries = data.mapIndexed { i, sum -> BarEntry(i.toFloat(), sum.total.toFloat()) }
+                val entries = data.mapIndexed { i, sum -> BarEntry(i.toFloat(), Money.toChartValue(sum.total)) }
                 val colors  = data.mapNotNull { sum ->
                     val cat = catById[sum.categoryId] ?: return@mapNotNull AndroidColor.GRAY
                     runCatching { AndroidColor.parseColor(cat.colorHex) }.getOrDefault(AndroidColor.GRAY)
@@ -471,7 +472,7 @@ private fun exportCsv(
             w.write("Category,Amount\n")
             data.forEach { sum ->
                 val name = catById[sum.categoryId]?.name ?: "Unknown"
-                w.write("$name,${sum.total}\n")
+                w.write("$name,${Money.toPlainRupees(sum.total)}\n")
             }
         }
         val uri = FileProvider.getUriForFile(

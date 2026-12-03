@@ -25,12 +25,17 @@ interface TransactionDao {
     @Update
     suspend fun update(transaction: TransactionEntity)
 
-    /** Called from the review screen when a user picks a category (§7). */
+    /**
+     * The user picked a category for this row (review screen / detail sheet).
+     * Marks it user-edited so rules and re-sync never overwrite it.
+     */
     @Query("""
         UPDATE transactions
-        SET    category_id  = :categoryId,
-               confidence   = :confidence,
-               needs_review = :needsReview
+        SET    category_id    = :categoryId,
+               confidence     = :confidence,
+               needs_review   = :needsReview,
+               categorized_by = 'USER_MANUAL',
+               is_user_edited = 1
         WHERE  id = :id
     """)
     suspend fun updateCategory(
@@ -56,10 +61,12 @@ interface TransactionDao {
      */
     @Query("""
         UPDATE transactions
-        SET    category_id  = :categoryId,
-               confidence   = 1.0,
-               needs_review = 0
+        SET    category_id    = :categoryId,
+               confidence     = 1.0,
+               needs_review   = 0,
+               categorized_by = 'USER_RULE'
         WHERE  category_id IS NULL
+          AND  is_user_edited = 0
           AND  merchant     IS NOT NULL
           AND  lower(merchant) LIKE '%' || lower(:merchantPattern) || '%'
     """)
@@ -72,10 +79,12 @@ interface TransactionDao {
      */
     @Query("""
         UPDATE transactions
-        SET    category_id  = :categoryId,
-               confidence   = 1.0,
-               needs_review = 0
+        SET    category_id    = :categoryId,
+               confidence     = 1.0,
+               needs_review   = 0,
+               categorized_by = 'USER_RULE'
         WHERE  merchant IS NOT NULL
+          AND  is_user_edited = 0
           AND  lower(merchant) LIKE '%' || lower(:merchantPattern) || '%'
           AND  (category_id IS NULL OR category_id != :categoryId OR needs_review = 1)
     """)
@@ -125,76 +134,27 @@ interface TransactionDao {
     @Query("SELECT COUNT(*) FROM transactions WHERE needs_review = 1")
     fun observeReviewCount(): Flow<Int>
 
-    // ── Aggregates (suspend, not Flow — used for one-shot analytics) ─────────
-
-    /** Total debit spend for a date window (used by hero card and budgets). */
-    @Query("""
-        SELECT COALESCE(SUM(amount), 0.0)
-        FROM   transactions
-        WHERE  occurred_at >= :from
-          AND  occurred_at <= :to
-          AND  is_expense   = 1
-    """)
-    suspend fun getTotalSpend(from: Long, to: Long): Double
-
-    /** Per-category spend totals for a date window (budget bars, pie chart). */
-    @Query("""
-        SELECT category_id,
-               SUM(amount) AS total
-        FROM   transactions
-        WHERE  occurred_at >= :from
-          AND  occurred_at <= :to
-          AND  is_expense   = 1
-        GROUP  BY category_id
-    """)
-    suspend fun getSpendByCategory(from: Long, to: Long): List<CategorySum>
-
-    /** Daily spend buckets for the trend line chart. */
-    @Query("""
-        SELECT strftime('%Y-%m-%d', occurred_at / 1000, 'unixepoch', 'localtime') AS day,
-               SUM(amount) AS total
-        FROM   transactions
-        WHERE  occurred_at >= :from
-          AND  occurred_at <= :to
-          AND  is_expense   = 1
-        GROUP  BY day
-        ORDER  BY day ASC
-    """)
-    suspend fun getDailySpend(from: Long, to: Long): List<DailySpend>
-
-    /** Weekly spend per category — powers surge detection (§8.4). */
-    @Query("""
-        SELECT category_id,
-               strftime('%Y-%W', occurred_at / 1000, 'unixepoch', 'localtime') AS week,
-               SUM(amount) AS total
-        FROM   transactions
-        WHERE  occurred_at >= :from
-          AND  occurred_at <= :to
-          AND  is_expense   = 1
-        GROUP  BY category_id, week
-        ORDER  BY week ASC
-    """)
-    suspend fun getCategoryWeeklySpend(from: Long, to: Long): List<CategoryWeekSpend>
+    // Spend / income totals live in SpendDao (spend_view) — never sum this table.
 
     /** Row count — used for the "seed if empty" first-launch check. */
     @Query("SELECT COUNT(*) FROM transactions")
     suspend fun count(): Int
 
     /**
-     * Find the closest transaction to [amount] (within ±₹0.5) on a given calendar day.
+     * Find the closest transaction to [amountPaise] (within ±50 paise) on a given calendar day.
      * Used by [CsvImporter] to match imported rows to existing SMS transactions.
      */
     @Query("""
         SELECT * FROM transactions
-        WHERE  ABS(amount - :amount) < 0.5
+        WHERE  ABS(amount_paise - :amountPaise) <= 50
           AND  occurred_at BETWEEN :dayStart AND :dayEnd
-        ORDER  BY ABS(amount - :amount) ASC
+        ORDER  BY ABS(amount_paise - :amountPaise) ASC
         LIMIT  1
     """)
-    suspend fun findByAmountAndDay(amount: Double, dayStart: Long, dayEnd: Long): TransactionEntity?
+    suspend fun findByAmountAndDay(amountPaise: Long, dayStart: Long, dayEnd: Long): TransactionEntity?
 
     /**
-     * Fuzzy near-duplicate check: same amount ± 0.01, same expense direction,
+     * Fuzzy near-duplicate check: same amount, same direction,
      * compatible account tail, within the given time window — AND reported by a
      * different source/sender (e.g. bank SMS + UPI app notification for one
      * payment), or at the exact same instant (the same message read twice).
@@ -204,8 +164,8 @@ interface TransactionDao {
      */
     @Query("""
         SELECT COUNT(*) FROM transactions
-        WHERE  ABS(amount - :amount) < 0.01
-          AND  is_expense = :isExpense
+        WHERE  amount_paise = :amountPaise
+          AND  direction = :direction
           AND  occurred_at BETWEEN :fromMs AND :toMs
           AND  (
                :accountTail IS NULL
@@ -219,8 +179,8 @@ interface TransactionDao {
           )
     """)
     suspend fun countFuzzyDuplicates(
-        amount: Double,
-        isExpense: Boolean,
+        amountPaise: Long,
+        direction: Direction,
         occurredAt: Long,
         fromMs: Long,
         toMs: Long,

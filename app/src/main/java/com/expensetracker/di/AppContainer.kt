@@ -11,9 +11,11 @@ import com.expensetracker.capture.SmsBackfillWorker
 import com.expensetracker.capture.TransactionIngestionPipeline
 import com.expensetracker.data.db.ExpenseDatabase
 import com.expensetracker.data.importer.CsvImporter
+import com.expensetracker.data.repo.AccountRepository
 import com.expensetracker.data.repo.BudgetRepository
 import com.expensetracker.data.repo.CategoryRepository
 import com.expensetracker.data.repo.RuleRepository
+import com.expensetracker.data.repo.SpendRepository
 import com.expensetracker.data.repo.TransactionRepository
 import com.expensetracker.data.usecase.LearnCategoryUseCase
 import com.expensetracker.parser.seed.CategorySeed
@@ -47,6 +49,9 @@ class AppContainer(private val context: Context) {
     val categoryRepository    = CategoryRepository(db.categoryDao())
     val ruleRepository        = RuleRepository(db.categoryRuleDao())
     val budgetRepository      = BudgetRepository(db.budgetDao())
+    val accountRepository     = AccountRepository(db.accountDao())
+    /** All spend / income totals (shared spend_view). */
+    val spendRepository       = SpendRepository(db.spendDao())
 
     // ── Use-cases / pipelines (Step 5) ───────────────────────────────────────
     /** 3-stage offline categorizer (dict + ML + body patterns). */
@@ -55,6 +60,7 @@ class AppContainer(private val context: Context) {
     /** Full ingest pipeline used by SmsReceiver, NotificationListener, Backfill. */
     val ingestionPipeline = TransactionIngestionPipeline(
         transactionRepository,
+        accountRepository,
         ruleRepository,
         expenseCategorizer
     )
@@ -65,7 +71,7 @@ class AppContainer(private val context: Context) {
         ruleRepository
     )
 
-    /** CSV import: match + merge with existing SMS transactions, or insert as MANUAL. */
+    /** CSV import: match + merge with existing SMS transactions, or insert as IMPORT. */
     val csvImporter = CsvImporter(context, transactionRepository, categoryRepository)
 
     /** Encrypted backup / restore (Step 7). */
@@ -74,7 +80,8 @@ class AppContainer(private val context: Context) {
         txRepo         = transactionRepository,
         catRepo        = categoryRepository,
         ruleRepo       = ruleRepository,
-        budgetRepo     = budgetRepository
+        budgetRepo     = budgetRepository,
+        accountRepo    = accountRepository
     )
 
     // ─────────────────────────────────────────────────────────────────────────

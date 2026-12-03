@@ -2,6 +2,7 @@ package com.expensetracker.sms
 
 import android.content.Context
 import com.expensetracker.AppLog
+import com.expensetracker.data.db.CategorizedBy
 import com.expensetracker.data.repo.CategoryRepository
 import com.expensetracker.parser.TransactionCandidate
 
@@ -25,9 +26,11 @@ class ExpenseCategorizer(
     private val categoryRepository: CategoryRepository
 ) {
 
+    /** [by] records which stage decided: keyword shortcuts and the dictionary are DICTIONARY. */
     data class Result(
         val categoryId: Long?,
-        val isConfident: Boolean
+        val isConfident: Boolean,
+        val by: CategorizedBy = if (categoryId == null) CategorizedBy.NONE else CategorizedBy.DICTIONARY
     )
 
     private val dict by lazy { MerchantDictionary.get(context) }
@@ -103,7 +106,7 @@ class ExpenseCategorizer(
             // Confidence check — only send to review if truly uncertain
             val confident = pred.confidence >= ML_CONFIDENCE_THRESHOLD &&
                             cats.containsKey(finalCat)
-            return Result(cats[finalCat], isConfident = confident)
+            return Result(cats[finalCat], isConfident = confident, by = CategorizedBy.MODEL)
         }
 
         AppLog.d(TAG, "No ML model available — needsReview")

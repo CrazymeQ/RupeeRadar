@@ -1,5 +1,6 @@
 package com.expensetracker.ui.transactions
 
+import com.expensetracker.data.db.isDebit
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -85,7 +86,7 @@ fun TransactionDetailSheet(
 
             // ── Transaction details ───────────────────────────────────────────
             DetailRow("Amount",
-                (if (tx.isExpense) "- " else "+ ") + FormatUtils.formatInr(tx.amount))
+                (if (tx.isDebit) "- " else "+ ") + FormatUtils.formatInr(tx.amountPaise))
             DetailRow("Date", FormatUtils.formatFullDate(tx.occurredAt))
             if (tx.accountTail != null) DetailRow("Account", "…${tx.accountTail}")
             DetailRow("Source", tx.rawSource)

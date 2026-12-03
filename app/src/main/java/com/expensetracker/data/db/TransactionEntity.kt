@@ -6,13 +6,14 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
- * Represents a single financial event captured from SMS, a notification,
- * or manual entry. See §5 of the spec for the full field contract.
+ * One financial event captured from SMS, a notification, manual entry or import.
  *
- * [hash] has a UNIQUE index; duplicate inserts silently return -1
- * (OnConflictStrategy.IGNORE in the DAO). Hash formula:
- *   sha256( amount | floor(occurredAt / 60_000) | accountTail | merchant )
- * computed in the parser before insertion.
+ * Money: [amountPaise] is always POSITIVE; [direction] says which way it moved and
+ * [type] says how it counts in stats. Totals must come from [SpendView], never from
+ * summing this table directly.
+ *
+ * [hash] (the spec's sourceHash) has a UNIQUE index; duplicate inserts return -1.
+ * Formula: sha256(rupees "500.00" | arrival minute | accountTail | merchant).
  */
 @Entity(
     tableName = "transactions",
@@ -20,7 +21,13 @@ import androidx.room.PrimaryKey
         Index(value = ["hash"], unique = true),
         Index(value = ["occurred_at"]),
         Index(value = ["category_id"]),
-        Index(value = ["needs_review"])
+        Index(value = ["needs_review"]),
+        Index(value = ["merchant_key"]),
+        Index(value = ["ref_no"]),
+        Index(value = ["account_id"]),
+        Index(value = ["type"]),
+        Index(value = ["parent_id"]),
+        Index(value = ["linked_txn_id"])
     ]
 )
 data class TransactionEntity(
@@ -28,63 +35,99 @@ data class TransactionEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,
 
-    /** "SMS" | "NOTIFICATION" | "MANUAL" */
+    /** [TxnSource]: SMS | NOTIFICATION | MANUAL | IMPORT */
     @ColumnInfo(name = "raw_source")
     val rawSource: String,
 
-    /** Originating address ("JD-HDFCBK") or package name ("net.one97.paytm") */
+    /** Originating address ("JD-HDFCBK") or package name ("net.one97.paytm"). */
     @ColumnInfo(name = "raw_sender")
     val rawSender: String?,
 
-    /**
-     * Full original text. Never logged in release builds (§9.7).
-     * Kept so we can re-parse if rules change.
-     */
+    /** Full original text. Never logged in release builds. */
     @ColumnInfo(name = "raw_body")
     val rawBody: String,
 
-    /**
-     * Positive = debit / expense.
-     * Negative = credit / income (salary, refund, cashback).
-     */
-    val amount: Double,
+    /** Always positive, in paise. */
+    @ColumnInfo(name = "amount_paise")
+    val amountPaise: Long,
 
     val currency: String = "INR",
 
-    /** Epoch millis. Parsed from body text; falls back to receive time. */
+    /** Epoch millis of the transaction (message arrival time for captured rows). */
     @ColumnInfo(name = "occurred_at")
     val occurredAt: Long,
 
-    /** Parsed merchant / counterparty name; null if extraction failed. */
+    /** Display name of the merchant / counterparty (spec: merchantDisplay). */
     val merchant: String?,
+
+    /** Normalised merchant key (Phase 2 MerchantNormalizer); null until then. */
+    @ColumnInfo(name = "merchant_key")
+    val merchantKey: String? = null,
 
     /** Last 4 digits of card or account, e.g. "4321". */
     @ColumnInfo(name = "account_tail")
     val accountTail: String?,
 
-    /** FK → categories.id. Null = uncategorised. */
+    /** → accounts.id, resolved from sender + [accountTail]. */
+    @ColumnInfo(name = "account_id")
+    val accountId: Long? = null,
+
+    /** → categories.id. Null = uncategorised. */
     @ColumnInfo(name = "category_id")
     val categoryId: Long?,
 
-    /**
-     * Parser confidence [0..1].
-     * < 0.6 → [needsReview] = true.
-     * Scoring rules in §6: start 1.0, −0.3 no merchant, −0.1 no date, −0.4 no rule.
-     */
+    /** Confidence of the categorisation [0..1]. */
     val confidence: Float,
 
-    /** Shown on the "Needs your input" review card (§7, §8.2). */
+    /** Shown on the review screen. */
     @ColumnInfo(name = "needs_review")
     val needsReview: Boolean,
 
-    /** false for credits, refunds, salary — keeps budget bars unaffected. */
-    @ColumnInfo(name = "is_expense")
-    val isExpense: Boolean,
+    val direction: Direction,
 
-    /**
-     * Dedup key.
-     * Formula: sha256(amount|minute_bucket|accountTail|merchant)
-     * UNIQUE constraint; duplicates are silently dropped on insert.
-     */
-    val hash: String
+    val type: TxnType,
+
+    val method: PaymentMethod = PaymentMethod.UNKNOWN,
+
+    @ColumnInfo(name = "categorized_by")
+    val categorizedBy: CategorizedBy = CategorizedBy.NONE,
+
+    /** Bank reference / UPI UTR, when parsed. */
+    @ColumnInfo(name = "ref_no")
+    val refNo: String? = null,
+
+    /** Dedup key (spec: sourceHash). UNIQUE. */
+    val hash: String,
+
+    /** Related transaction (refund → original, CC payment ↔ card credit, transfer pair). */
+    @ColumnInfo(name = "linked_txn_id")
+    val linkedTxnId: Long? = null,
+
+    /** Split parent. Children are counted in stats instead of the parent. */
+    @ColumnInfo(name = "parent_id")
+    val parentId: Long? = null,
+
+    @ColumnInfo(name = "recurring_id")
+    val recurringId: Long? = null,
+
+    val note: String? = null,
+
+    /** Comma-separated tags. */
+    val tags: String? = null,
+
+    @ColumnInfo(name = "exclude_from_stats")
+    val excludeFromStats: Boolean = false,
+
+    /** Set when the user edited this row; re-sync and re-categorisation must not overwrite it. */
+    @ColumnInfo(name = "is_user_edited")
+    val isUserEdited: Boolean = false,
+
+    val status: TxnStatus = TxnStatus.POSTED
 )
+
+/** Money left the account. */
+val TransactionEntity.isDebit: Boolean get() = direction == Direction.DEBIT
+
+/** Default stats type for a newly captured row (Phase 3 refines CC/transfer/refund). */
+fun defaultTypeFor(direction: Direction): TxnType =
+    if (direction == Direction.DEBIT) TxnType.EXPENSE else TxnType.INCOME

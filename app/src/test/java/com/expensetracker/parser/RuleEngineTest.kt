@@ -33,7 +33,7 @@ class RuleEngineTest {
         rawSource   = "SMS",
         rawSender   = rawSender,
         rawBody     = rawBody,
-        amount      = 500.0,
+        amountPaise = 50_000L,
         currency    = "INR",
         occurredAt  = 1_700_000_000_000L,
         merchant    = merchant,

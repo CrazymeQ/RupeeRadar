@@ -86,7 +86,7 @@ class TransactionParser {
         // SMS + notification pairs for one payment arrive at different times;
         // those are caught by the fuzzy duplicate check in the ingestion pipeline.
         val hash = HashComputer.compute(
-            amount      = amountResult.amount,
+            amountPaise = amountResult.amountPaise,
             occurredAt  = receivedAt,
             accountTail = accountTail,
             merchant    = merchant
@@ -103,7 +103,7 @@ class TransactionParser {
                 rawSource   = source,
                 rawSender   = sender,
                 rawBody     = body,
-                amount      = amountResult.amount,
+                amountPaise = amountResult.amountPaise,
                 currency    = amountResult.currency,
                 occurredAt  = occurredAt,
                 merchant    = merchant,

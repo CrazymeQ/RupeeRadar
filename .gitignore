@@ -39,7 +39,7 @@ gradlew.bat
 **/.cxx/
 
 # ===== Schemas / generated =====
-schemas/
+# schemas/ must be committed: MigrationTestHelper needs every version (app/schemas/)
 
 # ===== Files-zip duplicates (cleanup leftovers) =====
 files.zip

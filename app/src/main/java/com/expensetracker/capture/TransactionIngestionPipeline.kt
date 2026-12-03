@@ -1,11 +1,14 @@
 package com.expensetracker.capture
 
 import com.expensetracker.AppLog
+import com.expensetracker.data.db.CategorizedBy
+import com.expensetracker.data.repo.AccountRepository
 import com.expensetracker.data.repo.RuleRepository
 import com.expensetracker.data.repo.TransactionRepository
 import com.expensetracker.parser.ParseResult
 import com.expensetracker.parser.RuleEngine
 import com.expensetracker.parser.TransactionParser
+import com.expensetracker.parser.direction
 import com.expensetracker.parser.toEntity
 import com.expensetracker.sms.ExpenseCategorizer
 
@@ -27,6 +30,7 @@ import com.expensetracker.sms.ExpenseCategorizer
  */
 class TransactionIngestionPipeline(
     private val transactionRepository: TransactionRepository,
+    private val accountRepository: AccountRepository,
     private val ruleRepository: RuleRepository,
     private val expenseCategorizer: ExpenseCategorizer
 ) {
@@ -58,45 +62,48 @@ class TransactionIngestionPipeline(
         val userMatch = engine.apply(userRules, candidate)
 
         val categoryId: Long?
+        val categorizedBy: CategorizedBy
         val finalNeedsReview: Boolean
 
         if (userMatch != null) {
             // User has previously confirmed this pattern — accept without review
             categoryId       = userMatch.categoryId
+            categorizedBy    = CategorizedBy.USER_RULE
             finalNeedsReview = false
             AppLog.d(TAG, "User rule matched: category=$categoryId pattern='${userMatch.rule.pattern}'")
         } else {
             // ── Step 3: 3-stage categorizer ───────────────────────────────────
             val result = expenseCategorizer.categorize(candidate)
             categoryId       = result.categoryId
+            categorizedBy    = result.by
             finalNeedsReview = !result.isConfident || result.categoryId == null
             AppLog.d(TAG, "Categorizer: id=$categoryId confident=${result.isConfident}")
         }
 
         // ── Step 4: Fuzzy near-duplicate check ────────────────────────────────
-        val tempEntity = candidate.toEntity(categoryId)
         if (transactionRepository.hasFuzzyDuplicate(
-                amount      = tempEntity.amount,
-                occurredAt  = tempEntity.occurredAt,
-                isExpense   = tempEntity.isExpense,
-                accountTail = tempEntity.accountTail,
-                source      = tempEntity.rawSource,
-                sender      = tempEntity.rawSender
+                amountPaise = candidate.amountPaise,
+                occurredAt  = candidate.occurredAt,
+                direction   = candidate.direction,
+                accountTail = candidate.accountTail,
+                source      = candidate.rawSource,
+                sender      = candidate.rawSender
             )
         ) {
             AppLog.d(TAG, "Fuzzy duplicate dropped (±5 min, same amount/account, other source)")
             return IngestResult.Duplicate
         }
 
-        // ── Step 5: Insert ────────────────────────────────────────────────────
-        val entity = tempEntity.copy(
+        // ── Step 5: Resolve account, insert ───────────────────────────────────
+        val accountId = accountRepository.resolve(candidate.rawSender, candidate.accountTail, candidate.rawBody)
+        val entity = candidate.toEntity(categoryId, categorizedBy, accountId).copy(
             confidence  = if (finalNeedsReview) 0.3f else candidate.confidence,
             needsReview = finalNeedsReview
         )
         val id = transactionRepository.insert(entity)
 
         return if (id > 0) {
-            AppLog.d(TAG, "Inserted id=$id amount=${candidate.amount} merchant=${candidate.merchant}")
+            AppLog.d(TAG, "Inserted id=$id amountPaise=${candidate.amountPaise} merchant=${candidate.merchant}")
             IngestResult.Inserted(id)
         } else {
             AppLog.d(TAG, "Duplicate dropped (hash collision)")

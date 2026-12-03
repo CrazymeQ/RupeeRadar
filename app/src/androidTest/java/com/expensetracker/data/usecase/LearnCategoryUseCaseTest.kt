@@ -11,7 +11,9 @@ import com.expensetracker.data.db.CategoryRuleEntity.Companion.SOURCE_USER_TAUGH
 import com.expensetracker.data.db.CategoryRuleEntity.Companion.TYPE_MERCHANT_CONTAINS
 import com.expensetracker.data.db.CategoryRuleEntity.Companion.TYPE_MERCHANT_EXACT
 import com.expensetracker.data.db.ExpenseDatabase
+import com.expensetracker.data.db.Direction
 import com.expensetracker.data.db.TransactionEntity
+import com.expensetracker.data.db.TxnType
 import com.expensetracker.data.repo.RuleRepository
 import com.expensetracker.data.repo.TransactionRepository
 import kotlinx.coroutines.flow.first
@@ -80,14 +82,15 @@ class LearnCategoryUseCaseTest {
             rawSource   = "SMS",
             rawSender   = "JD-HDFCBK",
             rawBody     = "Rs.300 debited for $merchant",
-            amount      = 300.0,
+            amountPaise = 30_000L,
             occurredAt  = 1_700_000_000_000L,
             merchant    = merchant,
             accountTail = "1234",
             categoryId  = categoryId,
             confidence  = if (categoryId != null) 1.0f else 0.4f,
             needsReview = needsReview,
-            isExpense   = true,
+            direction   = Direction.DEBIT,
+            type        = TxnType.EXPENSE,
             hash        = hash
         )
     )

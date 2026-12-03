@@ -10,19 +10,19 @@ import androidx.room.ColumnInfo
 /** Total spend grouped by category for a date window (Analytics pie, budget bars). */
 data class CategorySum(
     @ColumnInfo(name = "category_id") val categoryId: Long?,
-    val total: Double
+    val total: Long
 )
 
 /** Total spend grouped by calendar day (Analytics trend chart). */
 data class DailySpend(
     /** ISO date string "YYYY-MM-DD" produced by strftime in SQL. */
     val day: String,
-    val total: Double
+    val total: Long
 )
 
 /** Category + week pair for per-category surge computation. */
 data class CategoryWeekSpend(
     @ColumnInfo(name = "category_id") val categoryId: Long?,
     val week: String,
-    val total: Double
+    val total: Long
 )

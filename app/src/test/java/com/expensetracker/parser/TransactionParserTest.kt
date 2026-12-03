@@ -50,7 +50,7 @@ class TransactionParserTest {
         val sms = "Rs.500.00 debited from a/c **4321 on 15-11-23 at Swiggy. Avl Bal:Rs.12345.67 -HDFC Bank"
         val tx = success(sms, "JD-HDFCBK")
 
-        assertEquals(500.0, tx.amount, 0.01)
+        assertEquals(50000L, tx.amountPaise)
         assertTrue(tx.isExpense)
         assertNotNull(tx.merchant)
         assertTrue("merchant should contain swiggy (got ${tx.merchant})",
@@ -65,7 +65,7 @@ class TransactionParserTest {
         val sms = "INR 1,200.00 debited fr. A/c XX1234 on 14-Nov-23 thru UPI. Info: zomato@ybl Ref No 123456789012"
         val tx = success(sms, "JD-HDFCBK")
 
-        assertEquals(1200.0, tx.amount, 0.01)
+        assertEquals(120000L, tx.amountPaise)
         assertTrue(tx.isExpense)
         assertNotNull(tx.merchant)
         assertTrue("merchant should contain zomato (got ${tx.merchant})",
@@ -78,7 +78,7 @@ class TransactionParserTest {
         val sms = "Rs 5,999.00 debited from HDFC Bank A/c XX4321 for Flipkart on 15-Nov-2023. UPI ref 123456789"
         val tx = success(sms)
 
-        assertEquals(5999.0, tx.amount, 0.01)
+        assertEquals(599900L, tx.amountPaise)
         assertTrue(tx.isExpense)
         assertTrue(tx.merchant!!.contains("Flipkart", ignoreCase = true))
         assertEquals("4321", tx.accountTail)
@@ -89,7 +89,7 @@ class TransactionParserTest {
         val sms = "Rs.50,000.00 credited to HDFC Bank A/c XX4321 on 15-Nov-23 by NEFT from COMPANY INC. Ref:123456"
         val tx = success(sms)
 
-        assertEquals(50000.0, tx.amount, 0.01)
+        assertEquals(5000000L, tx.amountPaise)
         assertFalse("NEFT credit should not be an expense", tx.isExpense)
         assertEquals("4321", tx.accountTail)
     }
@@ -99,7 +99,7 @@ class TransactionParserTest {
         val sms = "Your A/c XX4321 is credited with Rs.50000.00 on 15-Nov-23. Info:SALARY NOVEMBER Avl Bal:Rs.62345.00"
         val tx = success(sms)
 
-        assertEquals(50000.0, tx.amount, 0.01)
+        assertEquals(5000000L, tx.amountPaise)
         assertFalse(tx.isExpense)
     }
 
@@ -108,7 +108,7 @@ class TransactionParserTest {
         // Transaction is Rs.200, balance is Rs.12345 — must return 200
         val sms = "Rs.200.00 debited from a/c **4321 at Netflix. Avl Bal:Rs.12345.00"
         val tx = success(sms)
-        assertEquals(200.0, tx.amount, 0.01)
+        assertEquals(20000L, tx.amountPaise)
     }
 
     // ══════════════════════════════════════════════════════════════════════════
@@ -120,7 +120,7 @@ class TransactionParserTest {
         val sms = "Dear SBI user, A/c XXXXXX1234 Debited Rs 850.00 on 15 Nov 23 by transfer to VPA uber@ybl Avbl Bal INR 8,500.00"
         val tx = success(sms, "SBI")
 
-        assertEquals(850.0, tx.amount, 0.01)
+        assertEquals(85000L, tx.amountPaise)
         assertTrue(tx.isExpense)
         assertNotNull(tx.merchant)
         assertTrue("merchant should contain uber (got ${tx.merchant})",
@@ -133,7 +133,7 @@ class TransactionParserTest {
         val sms = "SBI: Your a/c XXXX4321 is debited by Rs.2,500.00 on 14/11/2023 and VPA rapido@axl credited. UPI Ref:123456789012"
         val tx = success(sms)
 
-        assertEquals(2500.0, tx.amount, 0.01)
+        assertEquals(250000L, tx.amountPaise)
         assertTrue(tx.isExpense)
         assertTrue(tx.merchant!!.contains("rapido", ignoreCase = true))
     }
@@ -143,7 +143,7 @@ class TransactionParserTest {
         val sms = "Your A/c No. XXXX1234 has been debited with INR 1,500.00 on 14-11-23 & VPA netflix@icici is credited. Ref no 123456"
         val tx = success(sms)
 
-        assertEquals(1500.0, tx.amount, 0.01)
+        assertEquals(150000L, tx.amountPaise)
         assertTrue(tx.isExpense)
         assertTrue(tx.merchant!!.contains("netflix", ignoreCase = true))
     }
@@ -153,7 +153,7 @@ class TransactionParserTest {
         val sms = "SBI: Your a/c XXXX4321 credited by Rs.50,000.00 from HDFC BANK on 14-11-23. If not done call 18004253800"
         val tx = success(sms)
 
-        assertEquals(50000.0, tx.amount, 0.01)
+        assertEquals(5000000L, tx.amountPaise)
         assertFalse(tx.isExpense)
     }
 
@@ -162,7 +162,7 @@ class TransactionParserTest {
         val sms = "Dear Customer, Salary credit of Rs.45,000.00 in SBI a/c XX1234 on 01 Dec 23. Balance:Rs.47,500.00"
         val tx = success(sms)
 
-        assertEquals(45000.0, tx.amount, 0.01)
+        assertEquals(4500000L, tx.amountPaise)
         assertFalse(tx.isExpense)
     }
 
@@ -175,7 +175,7 @@ class TransactionParserTest {
         val sms = "ICICI Bank Acct XX4321 debited with INR 399.00 on 15-Nov-23; Netflix India is the merchant.Avbl Bal INR 8500.00"
         val tx = success(sms, "JD-ICICIB")
 
-        assertEquals(399.0, tx.amount, 0.01)
+        assertEquals(39900L, tx.amountPaise)
         assertTrue(tx.isExpense)
         assertNotNull(tx.merchant)
         assertTrue("merchant should contain Netflix (got ${tx.merchant})",
@@ -188,7 +188,7 @@ class TransactionParserTest {
         val sms = "Dear Customer, INR 899.00 has been debited from your ICICI Bank Account XX4321 for Amazon.in on 14/11/2023. Avbl Bal:INR 12,000.00"
         val tx = success(sms)
 
-        assertEquals(899.0, tx.amount, 0.01)
+        assertEquals(89900L, tx.amountPaise)
         assertTrue(tx.isExpense)
         assertTrue(tx.merchant!!.contains("Amazon", ignoreCase = true))
     }
@@ -198,7 +198,7 @@ class TransactionParserTest {
         val sms = "ICICI Bank: INR 1,200.00 credited to Acct XX4321 on 15-Nov-23. Info: Cashback from Flipkart. Avbl Bal:INR 13,200.00"
         val tx = success(sms)
 
-        assertEquals(1200.0, tx.amount, 0.01)
+        assertEquals(120000L, tx.amountPaise)
         assertFalse(tx.isExpense)
     }
 
@@ -211,7 +211,7 @@ class TransactionParserTest {
         val sms = "Rs.1,500.00 debited from Axis Bank Acct XX4567 to VPA rapido@apl on 15-11-23. UPI Ref:123456789012"
         val tx = success(sms, "JD-AXISBK")
 
-        assertEquals(1500.0, tx.amount, 0.01)
+        assertEquals(150000L, tx.amountPaise)
         assertTrue(tx.isExpense)
         assertTrue(tx.merchant!!.contains("rapido", ignoreCase = true))
         assertEquals("4567", tx.accountTail)
@@ -222,7 +222,7 @@ class TransactionParserTest {
         val sms = "Axis Bank: Rs.5,000.00 has been debited from your a/c XX4567 at Reliance Digital on 15-Nov-23"
         val tx = success(sms)
 
-        assertEquals(5000.0, tx.amount, 0.01)
+        assertEquals(500000L, tx.amountPaise)
         assertTrue(tx.isExpense)
         assertTrue(tx.merchant!!.contains("Reliance", ignoreCase = true))
     }
@@ -232,7 +232,7 @@ class TransactionParserTest {
         val sms = "Your Axis Bank A/c XX4567 is credited with Rs.75,000.00 on 15-Nov-23. Txn Ref:123456789"
         val tx = success(sms)
 
-        assertEquals(75000.0, tx.amount, 0.01)
+        assertEquals(7500000L, tx.amountPaise)
         assertFalse(tx.isExpense)
     }
 
@@ -245,7 +245,7 @@ class TransactionParserTest {
         val sms = "Kotak Bank: Rs.250 debited from account XX4321 at bookmyshow on 14 Nov 2023. Avbl Bal: Rs.15,000"
         val tx = success(sms)
 
-        assertEquals(250.0, tx.amount, 0.01)
+        assertEquals(25000L, tx.amountPaise)
         assertTrue(tx.isExpense)
         assertTrue(tx.merchant!!.contains("bookmyshow", ignoreCase = true))
     }
@@ -255,7 +255,7 @@ class TransactionParserTest {
         val sms = "KMB: INR 399 debited from a/c XX4321 for Spotify India on 15/11/23. Avl Bal: INR 8,000"
         val tx = success(sms)
 
-        assertEquals(399.0, tx.amount, 0.01)
+        assertEquals(39900L, tx.amountPaise)
         assertTrue(tx.isExpense)
         assertTrue(tx.merchant!!.contains("Spotify", ignoreCase = true))
     }
@@ -269,7 +269,7 @@ class TransactionParserTest {
         val sms = "You paid Rs.150.00 to Swiggy via Google Pay"
         val tx = success(sms, "com.google.android.apps.nbu.paisa.user")
 
-        assertEquals(150.0, tx.amount, 0.01)
+        assertEquals(15000L, tx.amountPaise)
         assertTrue(tx.isExpense)
         assertTrue(tx.merchant!!.contains("Swiggy", ignoreCase = true))
     }
@@ -279,7 +279,7 @@ class TransactionParserTest {
         val sms = "Rs.500 paid to Paytm via Google Pay. Ref: 123456789012"
         val tx = success(sms)
 
-        assertEquals(500.0, tx.amount, 0.01)
+        assertEquals(50000L, tx.amountPaise)
         assertTrue(tx.isExpense)
     }
 
@@ -292,7 +292,7 @@ class TransactionParserTest {
         val sms = "PhonePe: Rs.220.00 paid to Zomato on 15-Nov-23 from XXXX1234. Ref:123456"
         val tx = success(sms, "com.phonepe.app")
 
-        assertEquals(220.0, tx.amount, 0.01)
+        assertEquals(22000L, tx.amountPaise)
         assertTrue(tx.isExpense)
         assertTrue(tx.merchant!!.contains("Zomato", ignoreCase = true))
     }
@@ -302,7 +302,7 @@ class TransactionParserTest {
         val sms = "Payment of Rs.1,200 done via PhonePe to Amazon from account XXXX4321 on 14-11-23"
         val tx = success(sms)
 
-        assertEquals(1200.0, tx.amount, 0.01)
+        assertEquals(120000L, tx.amountPaise)
         assertTrue(tx.isExpense)
         assertTrue(tx.merchant!!.contains("Amazon", ignoreCase = true))
     }
@@ -316,7 +316,7 @@ class TransactionParserTest {
         val sms = "Paytm: Rs.450 debited from wallet to OlaCabs on 15 Nov 2023. Available Balance: Rs.2,000"
         val tx = success(sms, "net.one97.paytm")
 
-        assertEquals(450.0, tx.amount, 0.01)
+        assertEquals(45000L, tx.amountPaise)
         assertTrue(tx.isExpense)
         assertTrue(tx.merchant!!.contains("Ola", ignoreCase = true))
     }
@@ -326,7 +326,7 @@ class TransactionParserTest {
         val sms = "Rs.100 transferred to Rapido via Paytm UPI on 15-11-23. UPI Ref:123456789012"
         val tx = success(sms)
 
-        assertEquals(100.0, tx.amount, 0.01)
+        assertEquals(10000L, tx.amountPaise)
         assertTrue(tx.isExpense)
         assertTrue(tx.merchant!!.contains("Rapido", ignoreCase = true))
     }
@@ -341,7 +341,7 @@ class TransactionParserTest {
         val sms = "₹1,23,456.78 debited from your account XX1234 for EMI to HDFC Home Loans on 15-Nov-23"
         val tx = success(sms)
 
-        assertEquals(123456.78, tx.amount, 0.01)
+        assertEquals(12345678L, tx.amountPaise)
         assertTrue(tx.isExpense)
     }
 
@@ -350,7 +350,7 @@ class TransactionParserTest {
         val sms = "Your credit card XX4321 has been charged Rs.5,999 for Flipkart purchase on 14-Nov-23"
         val tx = success(sms)
 
-        assertEquals(5999.0, tx.amount, 0.01)
+        assertEquals(599900L, tx.amountPaise)
         assertTrue(tx.isExpense)
         assertTrue(tx.merchant!!.contains("Flipkart", ignoreCase = true))
     }
@@ -360,7 +360,7 @@ class TransactionParserTest {
         val sms = "Rs.200 refund credited to your a/c XX4321 from Swiggy on 15-11-23"
         val tx = success(sms)
 
-        assertEquals(200.0, tx.amount, 0.01)
+        assertEquals(20000L, tx.amountPaise)
         assertFalse("Refund should not be an expense", tx.isExpense)
     }
 
@@ -369,7 +369,7 @@ class TransactionParserTest {
         val sms = "INR 350 debited from a/c XX1234 to VPA swiggy@hdfcbank on 15-Nov-23. Ref:123456"
         val tx = success(sms)
 
-        assertEquals(350.0, tx.amount, 0.01)
+        assertEquals(35000L, tx.amountPaise)
         assertNotNull(tx.merchant)
         assertTrue(tx.merchant!!.contains("swiggy", ignoreCase = true))
     }
@@ -379,7 +379,7 @@ class TransactionParserTest {
         val sms = "INR 0.01 credited for IMPS test from Bank to your a/c XX4321 on 14-Nov-23"
         val tx = success(sms)
 
-        assertEquals(0.01, tx.amount, 0.001)
+        assertEquals(1L, tx.amountPaise)
         assertFalse(tx.isExpense)
     }
 
@@ -418,7 +418,7 @@ class TransactionParserTest {
     fun debitWithAvailableBalance_isNotRejectedAsPromo() {
         val tx = success("Rs.450 debited from a/c XX4321 to Ola on 15 Nov 2023. Available Balance: Rs.2,000")
         assertTrue(tx.isExpense)
-        assertEquals(450.0, tx.amount, 0.001)
+        assertEquals(45000L, tx.amountPaise)
     }
 
     @Test

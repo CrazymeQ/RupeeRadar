@@ -10,7 +10,7 @@ import androidx.room.PrimaryKey
  * A monthly spending limit.
  *
  * [categoryId] = null → total-spend budget (all categories combined).
- * The budget bar turns amber at 80 % of [monthlyLimit] and red at 100 %.
+ * The budget bar turns amber at 80 % of [monthlyLimitPaise] and red at 100 %.
  */
 @Entity(
     tableName = "budgets",
@@ -33,7 +33,7 @@ data class BudgetEntity(
     @ColumnInfo(name = "category_id")
     val categoryId: Long?,
 
-    /** Monthly limit in INR. */
-    @ColumnInfo(name = "monthly_limit")
-    val monthlyLimit: Double
+    /** Monthly limit in paise. */
+    @ColumnInfo(name = "monthly_limit_paise")
+    val monthlyLimitPaise: Long
 )

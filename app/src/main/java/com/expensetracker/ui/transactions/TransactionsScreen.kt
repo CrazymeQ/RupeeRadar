@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.expensetracker.data.db.CategoryEntity
 import com.expensetracker.data.db.TransactionEntity
+import com.expensetracker.data.db.isDebit
 import com.expensetracker.ui.common.TimeframeSelector
 import com.expensetracker.ui.common.categoryUi
 import com.expensetracker.ui.util.FormatUtils
@@ -126,7 +127,7 @@ fun TransactionsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                FormatUtils.formatInr(txs.filter { it.isExpense }.sumOf { it.amount }),
+                                FormatUtils.formatInr(state.daySpend[dayKey] ?: 0L),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -244,10 +245,10 @@ private fun TxListItem(
         }
         Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
             Text(
-                text       = (if (tx.isExpense) "- " else "+ ") + FormatUtils.formatInr(tx.amount),
+                text       = (if (tx.isDebit) "- " else "+ ") + FormatUtils.formatInr(tx.amountPaise),
                 style      = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
-                color      = if (tx.isExpense) MaterialTheme.colorScheme.error
+                color      = if (tx.isDebit) MaterialTheme.colorScheme.error
                              else MaterialTheme.colorScheme.tertiary
             )
             Text(

@@ -1,5 +1,7 @@
 package com.expensetracker.parser
 
+import com.expensetracker.money.Money
+
 /**
  * Extracts the transaction amount from raw SMS / notification text.
  *
@@ -16,7 +18,8 @@ package com.expensetracker.parser
  */
 object AmountExtractor {
 
-    data class AmountResult(val amount: Double, val currency: String)
+    /** [amountPaise] is always positive. */
+    data class AmountResult(val amountPaise: Long, val currency: String)
 
     /**
      * Currency prefix pattern — matches Rs, Rs., INR, ₹ (with optional space).
@@ -45,19 +48,17 @@ object AmountExtractor {
             val lookBehind = body.substring(maxOf(0, match.range.first - 30), match.range.first)
             if (BALANCE_MARKER.containsMatchIn(lookBehind)) continue
 
-            val raw = match.groupValues[1].replace(",", "")
-            val amount = raw.toDoubleOrNull() ?: continue
-            if (amount <= 0.0) continue
+            val paise = Money.parseToPaise(match.groupValues[1]) ?: continue
+            if (paise <= 0L) continue
 
-            return AmountResult(amount = amount, currency = "INR")
+            return AmountResult(amountPaise = paise, currency = "INR")
         }
 
         // Fallback: if every match was preceded by a balance marker (unusual),
         // return the first valid amount.
         for (match in matches) {
-            val raw = match.groupValues[1].replace(",", "")
-            val amount = raw.toDoubleOrNull() ?: continue
-            if (amount > 0.0) return AmountResult(amount, "INR")
+            val paise = Money.parseToPaise(match.groupValues[1]) ?: continue
+            if (paise > 0L) return AmountResult(paise, "INR")
         }
 
         return null

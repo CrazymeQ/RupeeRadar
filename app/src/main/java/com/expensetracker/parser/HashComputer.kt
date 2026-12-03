@@ -1,5 +1,6 @@
 package com.expensetracker.parser
 
+import com.expensetracker.money.Money
 import java.security.MessageDigest
 
 /**
@@ -20,15 +21,16 @@ import java.security.MessageDigest
 object HashComputer {
 
     fun compute(
-        amount: Double,
+        amountPaise: Long,
         occurredAt: Long,
         accountTail: String?,
         merchant: String?
     ): String {
         val minuteBucket = occurredAt / 60_000L
-        // Amount formatted to 2 d.p. so 500.0 and 500.00 produce the same hash
-        val input = "%.2f|%d|%s|%s".format(
-            amount,
+        // Amount as "500.00" — identical to the v1 "%.2f" rupee text, so hashes of
+        // rows stored before the paise migration still match.
+        val input = "%s|%d|%s|%s".format(
+            Money.toPlainRupees(amountPaise),
             minuteBucket,
             accountTail?.trim() ?: "",
             merchant?.trim()?.lowercase() ?: ""

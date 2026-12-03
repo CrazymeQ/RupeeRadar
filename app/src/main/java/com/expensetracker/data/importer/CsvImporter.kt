@@ -2,7 +2,12 @@ package com.expensetracker.data.importer
 
 import android.content.Context
 import android.net.Uri
+import com.expensetracker.data.db.CategorizedBy
+import com.expensetracker.data.db.Direction
 import com.expensetracker.data.db.TransactionEntity
+import com.expensetracker.data.db.TxnSource
+import com.expensetracker.data.db.defaultTypeFor
+import com.expensetracker.money.Money
 import com.expensetracker.data.repo.CategoryRepository
 import com.expensetracker.data.repo.TransactionRepository
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +29,7 @@ import java.util.Locale
  *  - If an existing transaction has the same calendar day AND amount within ₹0.50:
  *      → update its category + merchant with the values from the CSV
  *  - Otherwise:
- *      → insert a new MANUAL transaction (isExpense = true by default)
+ *      → insert a new IMPORT transaction (debit by default)
  *
  * Categories are looked up by name (case-insensitive). Unknown category names
  * are silently ignored and the transaction is marked needsReview.
@@ -37,7 +42,7 @@ class CsvImporter(
 
     data class ImportResult(
         val matched:  Int,          // existing transactions updated
-        val inserted: Int,          // new MANUAL transactions created
+        val inserted: Int,          // new IMPORT transactions created
         val skipped:  Int,          // rows skipped (parse errors)
         val errors:   List<String>  // human-readable error descriptions
     )
@@ -97,9 +102,9 @@ class CsvImporter(
             val cols   = line.parseCsvRow()
 
             try {
-                val amountRaw = cols.getOrNull(amountIdx)?.trim()?.replace(",", "")
-                val amount    = amountRaw?.toDoubleOrNull()
-                if (amount == null || amount <= 0.0) {
+                val amountRaw   = cols.getOrNull(amountIdx)?.trim()
+                val amountPaise = amountRaw?.removePrefix("₹")?.let { Money.parseToPaise(it) }
+                if (amountPaise == null || amountPaise <= 0L) {
                     errors += "Row $rowNum: invalid amount '$amountRaw'"
                     skipped++
                     continue
@@ -119,29 +124,34 @@ class CsvImporter(
                 val note       = noteIdx.takeIf     { it >= 0 }?.let { cols.getOrNull(it)?.trim()?.ifBlank { null } }
                 val typeStr    = typeIdx.takeIf     { it >= 0 }?.let { cols.getOrNull(it)?.trim()?.lowercase() }
                 val isExpense  = typeStr?.let { it !in listOf("income", "credit", "salary") } ?: true
+                val direction  = if (isExpense) Direction.DEBIT else Direction.CREDIT
 
                 val categoryId = catName?.let { categoryByName[it.lowercase()]?.id }
 
                 // ── Try to match an existing transaction ──────────────────────
-                val existing = txRepo.findByAmountAndDay(amount, dayStart, dayEnd)
+                val existing = txRepo.findByAmountAndDay(amountPaise, dayStart, dayEnd)
 
                 if (existing != null) {
-                    val updated = existing.copy(
-                        categoryId  = categoryId  ?: existing.categoryId,
-                        merchant    = merchant    ?: existing.merchant,
-                        needsReview = if (categoryId != null) false else existing.needsReview,
-                        confidence  = if (categoryId != null) 1.0f  else existing.confidence
-                    )
-                    txRepo.update(updated)
+                    // Never overwrite a row the user edited by hand.
+                    if (!existing.isUserEdited) {
+                        val updated = existing.copy(
+                            categoryId    = categoryId  ?: existing.categoryId,
+                            merchant      = merchant    ?: existing.merchant,
+                            needsReview   = if (categoryId != null) false else existing.needsReview,
+                            confidence    = if (categoryId != null) 1.0f  else existing.confidence,
+                            categorizedBy = if (categoryId != null) CategorizedBy.USER_MANUAL else existing.categorizedBy
+                        )
+                        txRepo.update(updated)
+                    }
                     matched++
                 } else {
-                    // ── Insert new MANUAL transaction ─────────────────────────
-                    val hash = "manual_${dayStart}_${amount}_${merchant ?: ""}_$idx"
+                    // ── Insert new IMPORT transaction ─────────────────────────
+                    val hash = "import_${dayStart}_${amountPaise}_${merchant ?: ""}_$idx"
                     val tx = TransactionEntity(
-                        rawSource   = "MANUAL",
+                        rawSource   = TxnSource.IMPORT,
                         rawSender   = null,
                         rawBody     = note ?: if (merchant != null) "Imported: $merchant" else "Imported from CSV",
-                        amount      = amount,
+                        amountPaise = amountPaise,
                         currency    = "INR",
                         occurredAt  = dayStart + 43_200_000L,  // noon on that day
                         merchant    = merchant,
@@ -149,7 +159,10 @@ class CsvImporter(
                         categoryId  = categoryId,
                         confidence  = if (categoryId != null) 1.0f else 0.5f,
                         needsReview = categoryId == null,
-                        isExpense   = isExpense,
+                        direction   = direction,
+                        type        = defaultTypeFor(direction),
+                        categorizedBy = if (categoryId != null) CategorizedBy.USER_MANUAL else CategorizedBy.NONE,
+                        note        = note,
                         hash        = hash
                     )
                     val id = txRepo.insert(tx)

@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.expensetracker.ExpenseApp
 import com.expensetracker.data.db.CategoryEntity
+import com.expensetracker.data.db.SpendView
 import com.expensetracker.data.db.TransactionEntity
 import com.expensetracker.ui.util.FormatUtils
 import com.expensetracker.ui.util.Timeframe
@@ -16,6 +17,8 @@ data class TransactionsUiState(
     val timeframe: Timeframe                        = Timeframe.ThisMonth,
     val filterCategoryId: Long?                     = null,
     val groupedByDay: LinkedHashMap<String, List<TransactionEntity>> = LinkedHashMap(),
+    /** Day key → spend in paise for the day header, from spend_view. */
+    val daySpend: Map<String, Long>                 = emptyMap(),
     val categories: List<CategoryEntity>            = emptyList(),
     val selectedIds: Set<Long>                      = emptySet(),
     val isLoading: Boolean                          = true
@@ -43,8 +46,9 @@ class TransactionsViewModel(app: Application) : AndroidViewModel(app) {
         val (from, to) = timeframe.toRange()
         combine(
             container.transactionRepository.observeByDateRange(from, to),
+            container.spendRepository.observeRows(from, to),
             container.categoryRepository.observeAll()
-        ) { txs, cats ->
+        ) { txs, spendRows, cats ->
             val filtered = if (filterCat != null) txs.filter { it.categoryId == filterCat } else txs
             val grouped  = LinkedHashMap(
                 filtered
@@ -55,6 +59,10 @@ class TransactionsViewModel(app: Application) : AndroidViewModel(app) {
                 timeframe        = timeframe,
                 filterCategoryId = filterCat,
                 groupedByDay     = grouped,
+                daySpend         = spendRows
+                    .filter { it.kind == SpendView.KIND_SPEND && (filterCat == null || it.categoryId == filterCat) }
+                    .groupBy { FormatUtils.toDayKey(it.occurredAt) }
+                    .mapValues { (_, rows) -> rows.sumOf { it.amountPaise } },
                 categories       = cats,
                 selectedIds      = selected,
                 isLoading        = false

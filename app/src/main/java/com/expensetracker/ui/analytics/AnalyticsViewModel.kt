@@ -21,7 +21,7 @@ data class AnalyticsUiState(
     val categorySpend: List<CategorySum>   = emptyList(),
     val categories: List<CategoryEntity>   = emptyList(),
     val surges: List<SurgeCategory>        = emptyList(),
-    val totalSpend: Double                 = 0.0,
+    val totalSpend: Long                   = 0L,     // paise, net of refunds
     val isLoading: Boolean                 = true
 )
 
@@ -38,12 +38,14 @@ class AnalyticsViewModel(app: Application) : AndroidViewModel(app) {
         .transformLatest { (timeframe, cats) ->
             val (from, to) = timeframe.toRange()
             emit(AnalyticsUiState(timeframe = timeframe, categories = cats))
-            val daily    = container.transactionRepository.getDailySpend(from, to)
-            val catSpend = container.transactionRepository.getSpendByCategory(from, to)
-            val total    = catSpend.sumOf { it.total }
+            val spend    = container.spendRepository
+            val daily    = spend.dailySpend(from, to)
+            // Net-of-refund totals can dip below zero for a category; charts need > 0.
+            val catSpend = spend.spendByCategory(from, to).filter { it.total > 0 }
+            val total    = spend.totalSpend(from, to)
             // Surge: look back 4 weeks from range end for weekly per-category data
             val lookbackStart = to - 28L * 24 * 3_600_000
-            val weeklyData    = container.transactionRepository.getCategoryWeeklySpend(lookbackStart, to)
+            val weeklyData    = spend.categoryWeeklySpend(lookbackStart, to)
             val surges        = detectSurges(weeklyData, cats)
             emit(
                 AnalyticsUiState(
@@ -81,9 +83,9 @@ class AnalyticsViewModel(app: Application) : AndroidViewModel(app) {
             val latest    = rows.firstOrNull { it.week == latestWeek }?.total ?: return@forEach
             val priorVals = priorWeeks.mapNotNull { w -> rows.firstOrNull { it.week == w }?.total }
             if (priorVals.isEmpty()) return@forEach
-            val avgPrior  = priorVals.average()
-            if (avgPrior > 0 && latest > avgPrior * 1.5) {
-                val pct  = ((latest - avgPrior) / avgPrior * 100).toInt()
+            val avgPrior  = priorVals.sum() / priorVals.size          // paise, integer
+            if (avgPrior > 0 && latest * 2 > avgPrior * 3) {            // > 1.5× the prior average
+                val pct  = ((latest - avgPrior) * 100 / avgPrior).toInt()
                 val name = catById[catId]?.name ?: return@forEach
                 surges += SurgeCategory(catId, name, pct)
             }

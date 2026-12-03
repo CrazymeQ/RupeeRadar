@@ -29,7 +29,7 @@ class TransactionDaoTest {
 
     private fun tx(
         hash: String = "hash1",
-        amount: Double = 500.0,
+        amountPaise: Long = 50_000L,
         merchant: String? = "Swiggy",
         categoryId: Long? = null,
         needsReview: Boolean = true,
@@ -39,14 +39,15 @@ class TransactionDaoTest {
         rawSource   = "SMS",
         rawSender   = "JD-HDFCBK",
         rawBody     = "Rs.500 debited from a/c XX1234 at Swiggy on 15-Nov",
-        amount      = amount,
+        amountPaise = amountPaise,
         occurredAt  = occurredAt,
         merchant    = merchant,
         accountTail = "1234",
         categoryId  = categoryId,
         confidence  = if (categoryId != null) 1.0f else 0.5f,
         needsReview = needsReview,
-        isExpense   = isExpense,
+        direction   = if (isExpense) Direction.DEBIT else Direction.CREDIT,
+        type        = if (isExpense) TxnType.EXPENSE else TxnType.INCOME,
         hash        = hash
     )
 
@@ -149,38 +150,7 @@ class TransactionDaoTest {
         assertEquals(7L, tx.categoryId) // unchanged
     }
 
-    // ── getTotalSpend ─────────────────────────────────────────────────────────
-
-    @Test
-    fun getTotalSpend_sumsOnlyDebitsInWindow() = runTest {
-        val base = 1_700_000_000_000L
-        dao.insert(tx(hash = "ts1", amount = 500.0, isExpense = true,  occurredAt = base))
-        dao.insert(tx(hash = "ts2", amount = 300.0, isExpense = true,  occurredAt = base + 1000))
-        dao.insert(tx(hash = "ts3", amount = 200.0, isExpense = false, occurredAt = base + 2000)) // credit — excluded
-        dao.insert(tx(hash = "ts4", amount = 100.0, isExpense = true,  occurredAt = base - 1))   // before window — excluded
-
-        val total = dao.getTotalSpend(from = base, to = base + 100_000)
-        assertEquals(800.0, total, 0.01)
-    }
-
-    // ── getSpendByCategory ────────────────────────────────────────────────────
-
-    @Test
-    fun getSpendByCategory_groupsCorrectly() = runTest {
-        val base = 1_700_000_000_000L
-        dao.insert(tx(hash = "sc1", amount = 200.0, categoryId = 1L, isExpense = true, occurredAt = base))
-        dao.insert(tx(hash = "sc2", amount = 150.0, categoryId = 1L, isExpense = true, occurredAt = base + 1000))
-        dao.insert(tx(hash = "sc3", amount = 400.0, categoryId = 2L, isExpense = true, occurredAt = base + 2000))
-
-        val sums = dao.getSpendByCategory(base, base + 100_000)
-        assertEquals(2, sums.size)
-
-        val cat1 = sums.first { it.categoryId == 1L }
-        assertEquals(350.0, cat1.total, 0.01)
-
-        val cat2 = sums.first { it.categoryId == 2L }
-        assertEquals(400.0, cat2.total, 0.01)
-    }
+    // Spend / income totals are tested in SpendViewTest (they read spend_view).
 
     // ── getByHash ─────────────────────────────────────────────────────────────
 
@@ -220,5 +190,23 @@ class TransactionDaoTest {
         val result = dao.observeByDateRange(from, to).first()
         assertEquals(2, result.size)
         assertTrue(result.none { it.hash == "dr3" || it.hash == "dr4" })
+    }
+
+    // ── is_user_edited guard ──────────────────────────────────────────────────
+
+    @Test
+    fun applyUserRule_neverOverwritesUserEditedRows() = runTest {
+        val edited = dao.insert(tx(hash = "ue1", merchant = "Swiggy"))
+        val auto   = dao.insert(tx(hash = "ue2", merchant = "Swiggy"))
+        dao.updateCategory(edited, 7L, 1.0f, false)   // manual edit → is_user_edited = 1
+        dao.applyUserRule("Swiggy", 9L)
+
+        val e = dao.getById(edited)!!
+        assertEquals(7L, e.categoryId)
+        assertTrue(e.isUserEdited)
+        assertEquals(CategorizedBy.USER_MANUAL, e.categorizedBy)
+        val a = dao.getById(auto)!!
+        assertEquals(9L, a.categoryId)
+        assertEquals(CategorizedBy.USER_RULE, a.categorizedBy)
     }
 }

@@ -61,8 +61,7 @@ class SmsFixtureTest(private val fixture: SmsFixture) {
             assertEquals("[${fixture.id}] direction", dir == "DEBIT", tx.isExpense)
         }
         fixture.amountPaise?.let { paise ->
-            // Parser still yields Double rupees; Phase 1 moves it to Long paise.
-            assertEquals("[${fixture.id}] amount (paise)", paise, Math.round(tx.amount * 100))
+            assertEquals("[${fixture.id}] amount (paise)", paise, tx.amountPaise)
         }
         fixture.merchantContains?.let { m ->
             assertTrue(

@@ -1,5 +1,11 @@
 package com.expensetracker.ui.addtransaction
 
+import com.expensetracker.money.Money
+import com.expensetracker.data.db.defaultTypeFor
+import com.expensetracker.data.db.TxnSource
+import com.expensetracker.data.db.PaymentMethod
+import com.expensetracker.data.db.Direction
+import com.expensetracker.data.db.CategorizedBy
 import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,32 +42,31 @@ class AddTransactionViewModel(app: Application) : AndroidViewModel(app) {
 
     // ── Validation ────────────────────────────────────────────────────────────
 
-    val amountError: Boolean get() = amountText.isNotEmpty() && amountText.toDoubleOrNull() == null
-    val isValid: Boolean get() =
-        amountText.isNotEmpty() &&
-        amountText.toDoubleOrNull() != null &&
-        amountText.toDouble() > 0 &&
-        merchant.isNotBlank()
+    private val amountPaise: Long? get() = Money.parseToPaise(amountText)
+
+    val amountError: Boolean get() = amountText.isNotEmpty() && amountPaise == null
+    val isValid: Boolean get() = (amountPaise ?: 0L) > 0L && merchant.isNotBlank()
 
     // ── Save ──────────────────────────────────────────────────────────────────
 
     fun save(onDone: () -> Unit) {
-        val amount = amountText.toDoubleOrNull() ?: return
+        val paise  = amountPaise?.takeIf { it > 0L } ?: return
+        val dir    = if (isExpense) Direction.DEBIT else Direction.CREDIT
         val tail   = accountTail.trim().takeIf { it.isNotEmpty() }
         val merch  = merchant.trim()
         val ts     = occurredAt
         val body   = buildString {
             append(if (isExpense) "Expense" else "Income")
-            append(" of ₹$amount paid to $merch")
+            append(" of ${Money.format(paise)} paid to $merch")
             if (tail != null) append(" (a/c $tail)")
             if (notes.isNotBlank()) append(". ${notes.trim()}")
         }
-        val hash = HashComputer.compute(amount, ts, tail, merch)
+        val hash = HashComputer.compute(paise, ts, tail, merch)
         val entity = TransactionEntity(
-            rawSource   = "MANUAL",
+            rawSource   = TxnSource.MANUAL,
             rawSender   = null,
             rawBody     = body,
-            amount      = amount,
+            amountPaise = paise,
             currency    = "INR",
             occurredAt  = ts,
             merchant    = merch,
@@ -69,7 +74,12 @@ class AddTransactionViewModel(app: Application) : AndroidViewModel(app) {
             categoryId  = categoryId,
             confidence  = 1.0f,
             needsReview = (categoryId == null),
-            isExpense   = isExpense,
+            direction   = dir,
+            type        = defaultTypeFor(dir),
+            method      = PaymentMethod.UNKNOWN,
+            categorizedBy = if (categoryId != null) CategorizedBy.USER_MANUAL else CategorizedBy.NONE,
+            note        = notes.trim().ifBlank { null },
+            isUserEdited = true,     // entered by hand — never overwrite
             hash        = hash
         )
         viewModelScope.launch {

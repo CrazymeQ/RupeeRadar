@@ -7,7 +7,16 @@ import com.expensetracker.capture.NotificationPackages
 import com.expensetracker.data.db.BudgetEntity
 import com.expensetracker.data.db.CategoryEntity
 import com.expensetracker.data.db.CategoryRuleEntity
+import com.expensetracker.data.db.AccountEntity
+import com.expensetracker.data.db.AccountKind
+import com.expensetracker.data.db.CategorizedBy
+import com.expensetracker.data.db.Direction
+import com.expensetracker.data.db.PaymentMethod
+import com.expensetracker.data.db.TxnStatus
+import com.expensetracker.data.db.TxnType
+import com.expensetracker.data.db.defaultTypeFor
 import com.expensetracker.data.db.TransactionEntity
+import com.expensetracker.data.repo.AccountRepository
 import com.expensetracker.data.repo.BudgetRepository
 import com.expensetracker.data.repo.CategoryRepository
 import com.expensetracker.data.repo.RuleRepository
@@ -16,6 +25,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import java.math.BigDecimal
+import java.math.RoundingMode
 import org.json.JSONObject
 
 /**
@@ -49,7 +60,8 @@ class BackupManager(
     private val txRepo:   TransactionRepository,
     private val catRepo:  CategoryRepository,
     private val ruleRepo: RuleRepository,
-    private val budgetRepo: BudgetRepository
+    private val budgetRepo: BudgetRepository,
+    private val accountRepo: AccountRepository
 ) {
 
     companion object {
@@ -61,7 +73,8 @@ class BackupManager(
          * v2 — preserves category IDs on restore; adds `settings` section
          *       (notification packages); transaction categoryId changes included
          */
-        private const val VERSION   = 2
+        /** 3 = paise amounts + v2 transaction fields + accounts. 2 = rupee amounts (still restorable). */
+        private const val VERSION   = 3
     }
 
     sealed class BackupResult {
@@ -162,6 +175,7 @@ class BackupManager(
         val cats    = catRepo.getAllSync()
         val rules   = ruleRepo.getAllSync()
         val budgets = budgetRepo.observeAll().first()
+        val accounts = accountRepo.getAllSync()
 
         return JSONObject().apply {
             put("version",      VERSION)
@@ -169,6 +183,7 @@ class BackupManager(
             put("categories",   JSONArray().apply { cats.forEach    { put(catToJson(it)) } })
             put("rules",        JSONArray().apply { rules.forEach   { put(ruleToJson(it)) } })
             put("budgets",      JSONArray().apply { budgets.forEach { put(budgetToJson(it)) } })
+            put("accounts",     JSONArray().apply { accounts.forEach { put(accountToJson(it)) } })
             put("settings",     buildSettings())
         }.toString()
     }
@@ -187,6 +202,12 @@ class BackupManager(
         for (i in 0 until ruleArray.length()) {
             runCatching { ruleRepo.insert(jsonToRule(ruleArray.getJSONObject(i))) }
         }
+        // Accounts (v3+) — preserve IDs so transactions.account_id stays valid
+        root.optJSONArray("accounts")?.let { arr ->
+            val accounts = (0 until arr.length()).map { jsonToAccount(arr.getJSONObject(it)) }
+            runCatching { accountRepo.upsertAll(accounts) }
+        }
+
         for (i in 0 until budgetArray.length()) {
             runCatching { budgetRepo.upsert(jsonToBudget(budgetArray.getJSONObject(i))) }
         }
@@ -221,37 +242,108 @@ class BackupManager(
     // ── Entity ↔ JSON converters ──────────────────────────────────────────────
 
     private fun txToJson(t: TransactionEntity) = JSONObject().apply {
-        put("id",           t.id)
-        put("raw_source",   t.rawSource)
-        put("raw_sender",   t.rawSender ?: JSONObject.NULL)
-        put("raw_body",     t.rawBody)
-        put("amount",       t.amount)
-        put("currency",     t.currency)
-        put("occurred_at",  t.occurredAt)
-        put("merchant",     t.merchant ?: JSONObject.NULL)
-        put("account_tail", t.accountTail ?: JSONObject.NULL)
-        put("category_id",  t.categoryId ?: JSONObject.NULL)
-        put("confidence",   t.confidence)
-        put("needs_review", t.needsReview)
-        put("is_expense",   t.isExpense)
-        put("hash",         t.hash)
+        put("id",                 t.id)
+        put("raw_source",         t.rawSource)
+        put("raw_sender",         t.rawSender ?: JSONObject.NULL)
+        put("raw_body",           t.rawBody)
+        put("amount_paise",       t.amountPaise)
+        put("currency",           t.currency)
+        put("occurred_at",        t.occurredAt)
+        put("merchant",           t.merchant ?: JSONObject.NULL)
+        put("merchant_key",       t.merchantKey ?: JSONObject.NULL)
+        put("account_tail",       t.accountTail ?: JSONObject.NULL)
+        put("account_id",         t.accountId ?: JSONObject.NULL)
+        put("category_id",        t.categoryId ?: JSONObject.NULL)
+        put("confidence",         t.confidence)
+        put("needs_review",       t.needsReview)
+        put("direction",          t.direction.name)
+        put("type",               t.type.name)
+        put("method",             t.method.name)
+        put("categorized_by",     t.categorizedBy.name)
+        put("ref_no",             t.refNo ?: JSONObject.NULL)
+        put("hash",               t.hash)
+        put("linked_txn_id",      t.linkedTxnId ?: JSONObject.NULL)
+        put("parent_id",          t.parentId ?: JSONObject.NULL)
+        put("recurring_id",       t.recurringId ?: JSONObject.NULL)
+        put("note",               t.note ?: JSONObject.NULL)
+        put("tags",               t.tags ?: JSONObject.NULL)
+        put("exclude_from_stats", t.excludeFromStats)
+        put("is_user_edited",     t.isUserEdited)
+        put("status",             t.status.name)
     }
 
-    private fun jsonToTx(o: JSONObject) = TransactionEntity(
-        rawSource   = o.getString("raw_source"),
-        rawSender   = o.optString("raw_sender").ifBlank { null },
-        rawBody     = o.getString("raw_body"),
-        amount      = o.getDouble("amount"),
-        currency    = o.optString("currency", "INR"),
-        occurredAt  = o.getLong("occurred_at"),
-        merchant    = o.optString("merchant").ifBlank { null },
-        accountTail = o.optString("account_tail").ifBlank { null },
-        categoryId  = if (o.isNull("category_id")) null else o.getLong("category_id"),
-        confidence  = o.getDouble("confidence").toFloat(),
-        needsReview = o.getBoolean("needs_review"),
-        isExpense   = o.getBoolean("is_expense"),
-        hash        = o.getString("hash")
+    /** Reads v3 (paise + full fields) and v2 (rupee `amount`, `is_expense`) backups. */
+    private fun jsonToTx(o: JSONObject): TransactionEntity {
+        val direction = o.optStringOrNull("direction")?.let { Direction.valueOf(it) }
+            ?: if (o.optBoolean("is_expense", true)) Direction.DEBIT else Direction.CREDIT
+        return TransactionEntity(
+            rawSource        = o.getString("raw_source"),
+            rawSender        = o.optStringOrNull("raw_sender"),
+            rawBody          = o.getString("raw_body"),
+            amountPaise      = if (o.has("amount_paise")) o.getLong("amount_paise") else rupeesToPaise(o.get("amount")),
+            currency         = o.optString("currency", "INR"),
+            occurredAt       = o.getLong("occurred_at"),
+            merchant         = o.optStringOrNull("merchant"),
+            merchantKey      = o.optStringOrNull("merchant_key"),
+            accountTail      = o.optStringOrNull("account_tail"),
+            accountId        = o.optLongOrNull("account_id"),
+            categoryId       = o.optLongOrNull("category_id"),
+            confidence       = o.getDouble("confidence").toFloat(),
+            needsReview      = o.getBoolean("needs_review"),
+            direction        = direction,
+            type             = o.optStringOrNull("type")?.let { TxnType.valueOf(it) } ?: defaultTypeFor(direction),
+            method           = o.optStringOrNull("method")?.let { PaymentMethod.valueOf(it) } ?: PaymentMethod.UNKNOWN,
+            categorizedBy    = o.optStringOrNull("categorized_by")?.let { CategorizedBy.valueOf(it) } ?: CategorizedBy.NONE,
+            refNo            = o.optStringOrNull("ref_no"),
+            hash             = o.getString("hash"),
+            linkedTxnId      = o.optLongOrNull("linked_txn_id"),
+            parentId         = o.optLongOrNull("parent_id"),
+            recurringId      = o.optLongOrNull("recurring_id"),
+            note             = o.optStringOrNull("note"),
+            tags             = o.optStringOrNull("tags"),
+            excludeFromStats = o.optBoolean("exclude_from_stats", false),
+            isUserEdited     = o.optBoolean("is_user_edited", false),
+            status           = o.optStringOrNull("status")?.let { TxnStatus.valueOf(it) } ?: TxnStatus.POSTED
+        )
+    }
+
+    private fun accountToJson(a: AccountEntity) = JSONObject().apply {
+        put("id",                       a.id)
+        put("institution",              a.institution)
+        put("last4",                    a.last4)
+        put("kind",                     a.kind.name)
+        put("nickname",                 a.nickname ?: JSONObject.NULL)
+        put("is_hidden",                a.isHidden)
+        put("billing_day",              a.billingDay ?: JSONObject.NULL)
+        put("due_day",                  a.dueDay ?: JSONObject.NULL)
+        put("credit_limit_paise",       a.creditLimitPaise ?: JSONObject.NULL)
+        put("last_known_balance_paise", a.lastKnownBalancePaise ?: JSONObject.NULL)
+        put("balance_as_of",            a.balanceAsOf ?: JSONObject.NULL)
+    }
+
+    private fun jsonToAccount(o: JSONObject) = AccountEntity(
+        id                    = o.getLong("id"),
+        institution           = o.getString("institution"),
+        last4                 = o.getString("last4"),
+        kind                  = AccountKind.valueOf(o.getString("kind")),
+        nickname              = o.optStringOrNull("nickname"),
+        isHidden              = o.optBoolean("is_hidden", false),
+        billingDay            = o.optLongOrNull("billing_day")?.toInt(),
+        dueDay                = o.optLongOrNull("due_day")?.toInt(),
+        creditLimitPaise      = o.optLongOrNull("credit_limit_paise"),
+        lastKnownBalancePaise = o.optLongOrNull("last_known_balance_paise"),
+        balanceAsOf           = o.optLongOrNull("balance_as_of")
     )
+
+    private fun JSONObject.optStringOrNull(key: String): String? =
+        if (!has(key) || isNull(key)) null else getString(key).ifBlank { null }
+
+    private fun JSONObject.optLongOrNull(key: String): Long? =
+        if (!has(key) || isNull(key)) null else getLong(key)
+
+    /** v2 backups stored rupees as a JSON number; convert exactly via its decimal text. */
+    private fun rupeesToPaise(value: Any): Long =
+        BigDecimal(value.toString()).abs().movePointRight(2).setScale(0, RoundingMode.HALF_UP).longValueExact()
 
     private fun catToJson(c: CategoryEntity) = JSONObject().apply {
         put("id",       c.id)
@@ -289,11 +381,12 @@ class BackupManager(
     private fun budgetToJson(b: BudgetEntity) = JSONObject().apply {
         put("id",            b.id)
         put("category_id",   b.categoryId ?: JSONObject.NULL)
-        put("monthly_limit", b.monthlyLimit)
+        put("monthly_limit_paise", b.monthlyLimitPaise)
     }
 
     private fun jsonToBudget(o: JSONObject) = BudgetEntity(
         categoryId   = if (o.isNull("category_id")) null else o.getLong("category_id"),
-        monthlyLimit = o.getDouble("monthly_limit")
+        monthlyLimitPaise = if (o.has("monthly_limit_paise")) o.getLong("monthly_limit_paise")
+                            else rupeesToPaise(o.get("monthly_limit"))
     )
 }

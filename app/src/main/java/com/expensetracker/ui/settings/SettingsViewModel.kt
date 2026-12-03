@@ -101,9 +101,9 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     // ── Budgets ───────────────────────────────────────────────────────────────
 
-    fun upsertBudget(categoryId: Long?, monthlyLimit: Double) = viewModelScope.launch {
+    fun upsertBudget(categoryId: Long?, monthlyLimitPaise: Long) = viewModelScope.launch {
         container.budgetRepository.upsert(
-            BudgetEntity(categoryId = categoryId, monthlyLimit = monthlyLimit)
+            BudgetEntity(categoryId = categoryId, monthlyLimitPaise = monthlyLimitPaise)
         )
     }
 

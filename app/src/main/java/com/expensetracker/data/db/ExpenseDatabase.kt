@@ -11,9 +11,9 @@ import com.expensetracker.AppLog
  *
  * Version history:
  *  1 — initial schema (transactions, categories, category_rules, budgets)
- *
- * Encryption is added in Step 7 via a SupportFactory backed by a
- * Keystore-generated AES-256-GCM key. The schema itself does not change.
+ *  2 — money in paise, transaction type/direction/status/linking columns,
+ *       accounts, merchant_rules, merchant_aliases, recurring, spend_view
+ *       ([Migrations.MIGRATION_1_2])
  *
  * Schema JSON files are exported to app/schemas/ for migration testing.
  */
@@ -22,9 +22,14 @@ import com.expensetracker.AppLog
         TransactionEntity::class,
         CategoryEntity::class,
         CategoryRuleEntity::class,
-        BudgetEntity::class
+        BudgetEntity::class,
+        AccountEntity::class,
+        MerchantRuleEntity::class,
+        MerchantAliasEntity::class,
+        RecurringEntity::class
     ],
-    version = 1,
+    views = [SpendView::class],
+    version = 2,
     exportSchema = true
 )
 abstract class ExpenseDatabase : RoomDatabase() {
@@ -33,6 +38,8 @@ abstract class ExpenseDatabase : RoomDatabase() {
     abstract fun categoryDao(): CategoryDao
     abstract fun categoryRuleDao(): CategoryRuleDao
     abstract fun budgetDao(): BudgetDao
+    abstract fun spendDao(): SpendDao
+    abstract fun accountDao(): AccountDao
 
     companion object {
         private const val TAG = "ExpenseDatabase"
@@ -51,6 +58,7 @@ abstract class ExpenseDatabase : RoomDatabase() {
                 // Destructive migration is intentionally NOT set.
                 // All schema changes must provide explicit Migration objects.
                 // .fallbackToDestructiveMigration()   ← do not uncomment
+                .addMigrations(*Migrations.ALL)
                 .build()
                 .also { AppLog.d(TAG, "Database instance created") }
 

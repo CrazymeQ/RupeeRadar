@@ -1,5 +1,6 @@
 package com.expensetracker.ui.settings
 
+import com.expensetracker.money.Money
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -91,7 +92,7 @@ private fun BudgetRow(budget: BudgetEntity, catName: String, onDelete: () -> Uni
     ) {
         Column(Modifier.weight(1f)) {
             Text(catName, style = MaterialTheme.typography.bodyLarge)
-            Text("${FormatUtils.formatInr(budget.monthlyLimit)} / month",
+            Text("${FormatUtils.formatInr(budget.monthlyLimitPaise)} / month",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -107,7 +108,7 @@ private fun BudgetRow(budget: BudgetEntity, catName: String, onDelete: () -> Uni
 private fun AddBudgetSheet(
     categories: List<CategoryEntity>,
     onDismiss: () -> Unit,
-    onAdd: (categoryId: Long?, limit: Double) -> Unit
+    onAdd: (categoryId: Long?, limitPaise: Long) -> Unit
 ) {
     var selectedCat  by remember { mutableStateOf<CategoryEntity?>(null) }
     var limitText    by remember { mutableStateOf("") }
@@ -164,10 +165,10 @@ private fun AddBudgetSheet(
 
             Button(
                 onClick  = {
-                    val limit = limitText.toDoubleOrNull() ?: return@Button
-                    onAdd(selectedCat?.id, limit)
+                    val limitPaise = Money.parseToPaise(limitText) ?: return@Button
+                    onAdd(selectedCat?.id, limitPaise)
                 },
-                enabled  = limitText.isNotBlank() && (limitText.toDoubleOrNull() ?: 0.0) > 0,
+                enabled  = (Money.parseToPaise(limitText) ?: 0L) > 0L,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Save Budget")

@@ -57,7 +57,7 @@ class SmsReceiver : BroadcastReceiver() {
 
         val pipeline = (context.applicationContext as ExpenseApp).container.ingestionPipeline
         when (val result = pipeline.ingest(body, sender, timestamp, "SMS")) {
-            is IngestResult.Inserted  -> AppLog.d(TAG, "Inserted tx id=${result.id}")
+            is IngestResult.Inserted  -> { AppLog.d(TAG, "Inserted tx id=${result.id}"); com.expensetracker.widget.SpendWidgetProvider.refresh(context) }
             is IngestResult.Duplicate -> AppLog.d(TAG, "Duplicate dropped")
             is IngestResult.Rejected  -> AppLog.d(TAG, "Rejected: ${result.reason}")
         }

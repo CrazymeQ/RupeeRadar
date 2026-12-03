@@ -71,5 +71,5 @@ class CsvImporter(
         return Outcome(added, mapped.rows.size - fresh.size, mapped.skipped, mapped.errors)
     }
 
-    companion object { const val SOURCE = "IMPORT" }
+    companion object { const val SOURCE = com.expensetracker.data.db.TxnSource.IMPORT }
 }

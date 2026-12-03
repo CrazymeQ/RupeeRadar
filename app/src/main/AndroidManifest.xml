@@ -37,10 +37,36 @@
         android:usesCleartextTraffic="false"
         tools:targetApi="31">
 
-        <!-- Main launcher activity — the only exported activity -->
+        <!-- Home widget: today's spend, safe-to-spend, "+ Cash" (Phase 5). exported: required by the launcher. -->
+        <receiver
+            android:name=".widget.SpendWidgetProvider"
+            android:exported="true"
+            android:label="Expense Tracker">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_spend_info" />
+        </receiver>
+
+        <!-- Quick Settings tile "+ Cash" (Phase 5). Only the system can bind (permission). -->
+        <service
+            android:name=".widget.CashTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_cash"
+            android:label="@string/tile_add_cash"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- Main launcher activity -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

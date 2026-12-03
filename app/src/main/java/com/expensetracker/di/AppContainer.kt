@@ -87,6 +87,9 @@ class AppContainer(private val context: Context) {
         com.expensetracker.capture.UnrecognizedStore(db.unrecognizedDao(), db.smsTemplateDao())
     )
 
+    /** Phase 5: named Transactions filters. */
+    val savedFilters by lazy { com.expensetracker.data.filter.SavedFilterStore(context) }
+
     val balanceBackfill = com.expensetracker.data.usecase.BalanceBackfill(context, transactionRepository, accountRepository)
 
     /** Phase 5: Unrecognized SMS inbox + sender templates. */

@@ -54,7 +54,7 @@ class ExpenseNotificationListener : NotificationListenerService() {
         serviceScope.launch {
             val pipeline = (applicationContext as ExpenseApp).container.ingestionPipeline
             when (val result = pipeline.ingest(body, packageName, sbn.postTime, "NOTIFICATION")) {
-                is IngestResult.Inserted  -> AppLog.d(TAG, "Inserted tx id=${result.id}")
+                is IngestResult.Inserted  -> { AppLog.d(TAG, "Inserted tx id=${result.id}"); com.expensetracker.widget.SpendWidgetProvider.refresh(applicationContext) }
                 is IngestResult.Duplicate -> AppLog.d(TAG, "Duplicate dropped")
                 is IngestResult.Rejected  -> AppLog.d(TAG, "Rejected: ${result.reason}")
             }

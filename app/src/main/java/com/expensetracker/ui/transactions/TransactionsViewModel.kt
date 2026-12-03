@@ -30,6 +30,9 @@ data class TransactionsUiState(
     val categories: List<CategoryEntity>            = emptyList(),
     val accounts: List<AccountEntity>               = emptyList(),
     val selectedIds: Set<Long>                      = emptySet(),
+    /** Search text + filters (Phase 5); a date range in it overrides [timeframe]. */
+    val filter: com.expensetracker.data.filter.TxFilter = com.expensetracker.data.filter.TxFilter(),
+    val resultCount: Int                            = 0,
     val isLoading: Boolean                          = true
 ) {
     fun find(id: Long): TransactionEntity? = groupedByDay.values.firstNotNullOfOrNull { day -> day.firstOrNull { it.id == id } }
@@ -47,6 +50,8 @@ class TransactionsViewModel(app: Application) : AndroidViewModel(app) {
     private val _timeframe   = MutableStateFlow<Timeframe>(Timeframe.ThisMonth)
     private val _filterCat   = MutableStateFlow<Long?>(null)
     private val _selectedIds = MutableStateFlow<Set<Long>>(emptySet())
+    private val _txFilter    = MutableStateFlow(com.expensetracker.data.filter.TxFilter())
+    val savedFilters = container.savedFilters.all
 
     /** Category change → "Always categorize?" sheet → Undo snackbar. */
     val categoryChange = CategoryChangeFlow(container.learnCategoryUseCase, viewModelScope)
@@ -54,12 +59,15 @@ class TransactionsViewModel(app: Application) : AndroidViewModel(app) {
     private val _messages = MutableSharedFlow<TxMessage>(extraBufferCapacity = 4)
     val messages: SharedFlow<TxMessage> = _messages
 
+    private data class Params(val timeframe: Timeframe, val filterCat: Long?, val selected: Set<Long>,
+                              val f: com.expensetracker.data.filter.TxFilter)
+
     val uiState: StateFlow<TransactionsUiState> = combine(
-        _timeframe, _filterCat, _selectedIds
-    ) { timeframe, filterCat, selected ->
-        Triple(timeframe, filterCat, selected)
-    }.flatMapLatest { (timeframe, filterCat, selected) ->
-        val (from, to) = timeframe.toRange()
+        _timeframe, _filterCat, _selectedIds, _txFilter
+    ) { timeframe, filterCat, selected, f ->
+        Params(timeframe, filterCat, selected, f)
+    }.flatMapLatest { (timeframe, filterCat, selected, f) ->
+        val (from, to) = if (f.hasDateRange) (f.fromMs ?: 0L) to (f.toMs ?: Long.MAX_VALUE) else timeframe.toRange()
         combine(
             container.transactionRepository.observeByDateRange(from, to),
             container.spendRepository.observeRows(from, to),
@@ -67,7 +75,9 @@ class TransactionsViewModel(app: Application) : AndroidViewModel(app) {
             container.accountRepository.observeAll()
         ) { txs, spendRows, cats, accounts ->
             val (children, topLevel) = txs.partition { it.parentId != null }
-            val filtered = if (filterCat != null) topLevel.filter { it.categoryId == filterCat } else topLevel
+            val filtered = topLevel.filter { (filterCat == null || it.categoryId == filterCat) && f.matches(it) }
+            // Day totals still come from spend_view rows — only restricted to the rows shown.
+            val shownIds = filtered.map { it.id }.toSet().let { ids -> ids + children.filter { it.parentId in ids }.map { it.id } }
             val grouped  = LinkedHashMap(
                 filtered
                     .sortedByDescending { it.occurredAt }
@@ -79,12 +89,14 @@ class TransactionsViewModel(app: Application) : AndroidViewModel(app) {
                 groupedByDay     = grouped,
                 childrenByParent = children.groupBy { it.parentId!! },
                 daySpend         = spendRows
-                    .filter { it.kind == SpendView.KIND_SPEND && (filterCat == null || it.categoryId == filterCat) }
+                    .filter { it.kind == SpendView.KIND_SPEND && it.id in shownIds }
                     .groupBy { FormatUtils.toDayKey(it.occurredAt) }
                     .mapValues { (_, rows) -> rows.sumOf { it.amountPaise } },
                 categories       = cats,
                 accounts         = accounts,
                 selectedIds      = selected.intersect(topLevel.map { it.id }.toSet()),
+                filter           = f,
+                resultCount      = filtered.size,
                 isLoading        = false
             )
         }
@@ -93,6 +105,10 @@ class TransactionsViewModel(app: Application) : AndroidViewModel(app) {
     fun setTimeframe(tf: Timeframe) { _timeframe.value = tf }
 
     fun setFilter(categoryId: Long?) { _filterCat.value = categoryId }
+
+    fun setTxFilter(f: com.expensetracker.data.filter.TxFilter) { _txFilter.value = f }
+    fun saveFilter(name: String) = container.savedFilters.save(name, _txFilter.value)
+    fun deleteSavedFilter(name: String) = container.savedFilters.delete(name)
 
     fun toggleSelect(id: Long) {
         _selectedIds.value = _selectedIds.value.let { if (id in it) it - id else it + id }

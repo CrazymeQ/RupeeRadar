@@ -34,7 +34,7 @@ import com.expensetracker.ui.transactions.TransactionsScreen
  * Once complete, the main bottom-nav graph is shown.
  */
 @Composable
-fun AppNavHost() {
+fun AppNavHost(pendingOpen: String? = null, onOpened: () -> Unit = {}) {
     val onboardingVm: OnboardingViewModel = viewModel()
     val startDest = if (onboardingVm.isOnboardingDone)
         AppDestination.Dashboard.route
@@ -43,6 +43,14 @@ fun AppNavHost() {
 
     val navController = rememberNavController()
     val context = androidx.compose.ui.platform.LocalContext.current
+
+    // "+ Cash" from the widget / Quick Settings tile (only after onboarding).
+    androidx.compose.runtime.LaunchedEffect(pendingOpen) {
+        if (pendingOpen == com.expensetracker.widget.CashEntry.OPEN_ADD_CASH && onboardingVm.isOnboardingDone) {
+            navController.navigate(AppDestination.AddTransaction.route) { launchSingleTop = true }
+        }
+        if (pendingOpen != null) onOpened()
+    }
     val navBackStack  by navController.currentBackStackEntryAsState()
     val currentRoute  = navBackStack?.destination?.route
 

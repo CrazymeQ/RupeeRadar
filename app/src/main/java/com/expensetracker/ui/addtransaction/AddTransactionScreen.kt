@@ -1,247 +1,105 @@
 package com.expensetracker.ui.addtransaction
 
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.expensetracker.data.db.PaymentMethod
+import com.expensetracker.ui.common.PickerField
+import com.expensetracker.ui.transactions.DateDialog
 import com.expensetracker.ui.util.FormatUtils
-import java.text.SimpleDateFormat
-import java.util.*
+import com.expensetracker.ui.util.Labels
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Cash entry (spec Phase 5): calculator keypad, recent-category chips, "same as last time". */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun AddTransactionScreen(
-    onBack: () -> Unit,
-    vm: AddTransactionViewModel = viewModel()
-) {
-    val context      = LocalContext.current
-    val categories   by vm.categories.collectAsState()
+fun AddTransactionScreen(onBack: () -> Unit, vm: AddTransactionViewModel = viewModel()) {
+    val categories by vm.categories.collectAsState()
+    var dateOpen by remember { mutableStateOf(false) }
+    val catById = categories.associateBy { it.id }
 
-    // ── Date / time display ───────────────────────────────────────────────────
-    val dateFmt = remember { SimpleDateFormat("EEE, d MMM yyyy", Locale.getDefault()) }
-    val timeFmt = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
-    val cal     = remember { Calendar.getInstance() }
-
-    fun syncCalFromVm() { cal.timeInMillis = vm.occurredAt }
-
-    fun openDatePicker() {
-        syncCalFromVm()
-        DatePickerDialog(
-            context,
-            { _, y, m, d ->
-                cal.set(Calendar.YEAR, y)
-                cal.set(Calendar.MONTH, m)
-                cal.set(Calendar.DAY_OF_MONTH, d)
-                vm.occurredAt = cal.timeInMillis
-            },
-            cal.get(Calendar.YEAR),
-            cal.get(Calendar.MONTH),
-            cal.get(Calendar.DAY_OF_MONTH)
-        ).show()
-    }
-
-    fun openTimePicker() {
-        syncCalFromVm()
-        TimePickerDialog(
-            context,
-            { _, h, min ->
-                cal.set(Calendar.HOUR_OF_DAY, h)
-                cal.set(Calendar.MINUTE, min)
-                vm.occurredAt = cal.timeInMillis
-            },
-            cal.get(Calendar.HOUR_OF_DAY),
-            cal.get(Calendar.MINUTE),
-            false
-        ).show()
-    }
-
-    // ── Category dropdown state ───────────────────────────────────────────────
-    var catExpanded by remember { mutableStateOf(false) }
-    val selectedCat = categories.firstOrNull { it.id == vm.categoryId }
-
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Add Transaction") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.Filled.ArrowBack, "Back")
+    Scaffold(topBar = {
+        TopAppBar(title = { Text(if (vm.isExpense) "Add expense" else "Add income") },
+            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } })
+    }) { pad ->
+        Column(Modifier.fillMaxSize().padding(pad)) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // Amount + expression
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+                    Text(vm.amountPaise?.let { FormatUtils.formatInr(it) } ?: "₹0", fontSize = 40.sp, fontWeight = FontWeight.SemiBold)
+                    if (vm.expr.any { it in "+−×÷" }) Text(vm.expr, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(vm.isExpense, { vm.isExpense = true }, { Text("Expense") })
+                    FilterChip(!vm.isExpense, { vm.isExpense = false }, { Text("Income") })
+                    Spacer(Modifier.weight(1f))
+                    AssistChip(onClick = { dateOpen = true }, label = { Text(FormatUtils.formatFullDate(vm.occurredAt)) })
+                }
+                OutlinedTextField(vm.merchant, vm::onMerchant, label = { Text(if (vm.isExpense) "Paid to" else "Received from") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (vm.merchantSuggestions.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    vm.merchantSuggestions.forEach { m -> SuggestionChip(onClick = { vm.onMerchant(m) }, label = { Text(m) }) }
+                }
+                vm.lastHint?.let { h ->
+                    TextButton(onClick = { vm.useLastAmount() }, contentPadding = PaddingValues(0.dp)) {
+                        Text("Last time: ${FormatUtils.formatInr(h.amountPaise)}" + (h.categoryId?.let { catById[it]?.name }?.let { " · $it" } ?: "") + " — use amount")
                     }
                 }
-            )
+                if (vm.recentCategoryIds.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    vm.recentCategoryIds.mapNotNull { catById[it] }.forEach { cat ->
+                        FilterChip(vm.categoryId == cat.id, { vm.pickCategory(if (vm.categoryId == cat.id) null else cat.id) }, { Text(cat.name) })
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PickerField("Category", categories, catById[vm.categoryId], { it.name }, { vm.pickCategory(it?.id) },
+                        Modifier.weight(1f), noneLabel = "Uncategorised")
+                    PickerField("Method", PaymentMethod.entries, vm.method, Labels::method, { if (it != null) vm.method = it }, Modifier.weight(1f))
+                }
+                OutlinedTextField(vm.notes, { vm.notes = it }, label = { Text("Note") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            }
+            Keypad(vm)
+            Button(onClick = { vm.save(onBack) }, enabled = vm.isValid, modifier = Modifier.fillMaxWidth().padding(16.dp).height(52.dp)) {
+                Text(if (vm.merchant.isBlank()) "Enter who it was paid to" else "Save")
+            }
         }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
+    }
+    if (dateOpen) DateDialog(vm.occurredAt, { vm.occurredAt = it }, { dateOpen = false })
+}
 
-            // ── Expense / Income toggle ───────────────────────────────────────
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center
-            ) {
-                SingleChoiceSegmentedButtonRow {
-                    SegmentedButton(
-                        selected = vm.isExpense,
-                        onClick  = { vm.isExpense = true },
-                        shape    = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                        colors   = SegmentedButtonDefaults.colors(
-                            activeContainerColor = MaterialTheme.colorScheme.errorContainer,
-                            activeContentColor   = MaterialTheme.colorScheme.onErrorContainer
-                        )
-                    ) { Text("Expense") }
-                    SegmentedButton(
-                        selected = !vm.isExpense,
-                        onClick  = { vm.isExpense = false },
-                        shape    = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                        colors   = SegmentedButtonDefaults.colors(
-                            activeContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                            activeContentColor   = MaterialTheme.colorScheme.onTertiaryContainer
-                        )
-                    ) { Text("Income") }
-                }
-            }
-
-            // ── Amount ────────────────────────────────────────────────────────
-            OutlinedTextField(
-                value         = vm.amountText,
-                onValueChange = { vm.amountText = it.filter { c -> c.isDigit() || c == '.' } },
-                label         = { Text("Amount (₹) *") },
-                isError       = vm.amountError,
-                supportingText = if (vm.amountError) ({ Text("Enter a valid amount") }) else null,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                singleLine    = true,
-                modifier      = Modifier.fillMaxWidth(),
-                leadingIcon   = {
-                    Text(
-                        "₹",
-                        style    = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(start = 12.dp)
-                    )
-                }
-            )
-
-            // ── Merchant / Description ────────────────────────────────────────
-            OutlinedTextField(
-                value         = vm.merchant,
-                onValueChange = { vm.merchant = it },
-                label         = { Text("Merchant / Description *") },
-                singleLine    = true,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-                modifier      = Modifier.fillMaxWidth()
-            )
-
-            // ── Category ──────────────────────────────────────────────────────
-            ExposedDropdownMenuBox(
-                expanded        = catExpanded,
-                onExpandedChange = { catExpanded = it },
-                modifier        = Modifier.fillMaxWidth()
-            ) {
-                OutlinedTextField(
-                    value         = selectedCat?.name ?: "None (needs review)",
-                    onValueChange = {},
-                    readOnly      = true,
-                    label         = { Text("Category") },
-                    trailingIcon  = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = catExpanded) },
-                    modifier      = Modifier.menuAnchor().fillMaxWidth()
-                )
-                ExposedDropdownMenu(
-                    expanded        = catExpanded,
-                    onDismissRequest = { catExpanded = false }
-                ) {
-                    DropdownMenuItem(
-                        text    = { Text("None (needs review)") },
-                        onClick = { vm.categoryId = null; catExpanded = false }
-                    )
-                    categories.forEach { cat ->
-                        DropdownMenuItem(
-                            text    = { Text(cat.name) },
-                            onClick = { vm.categoryId = cat.id; catExpanded = false }
-                        )
+@Composable
+private fun Keypad(vm: AddTransactionViewModel) {
+    val rows = listOf(listOf("7", "8", "9", "÷"), listOf("4", "5", "6", "×"), listOf("1", "2", "3", "−"), listOf(".", "0", "⌫", "+"))
+    Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        rows.forEach { r ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                r.forEach { k ->
+                    val op = k in "÷×−+"
+                    FilledTonalButton(
+                        onClick = { if (k == "⌫") vm.backspace() else vm.press(k) },
+                        modifier = Modifier.weight(1f).height(52.dp),
+                        colors = if (op) ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+                                 else ButtonDefaults.filledTonalButtonColors()
+                    ) {
+                        if (k == "⌫") Icon(Icons.AutoMirrored.Filled.Backspace, "Delete")
+                        else Text(k, fontSize = 22.sp, textAlign = TextAlign.Center)
                     }
                 }
             }
-
-            // ── Date & Time ───────────────────────────────────────────────────
-            Row(
-                modifier              = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                OutlinedButton(
-                    onClick   = { openDatePicker() },
-                    modifier  = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Filled.CalendarMonth, null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(dateFmt.format(Date(vm.occurredAt)), maxLines = 1)
-                }
-                OutlinedButton(
-                    onClick  = { openTimePicker() },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Filled.Schedule, null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(timeFmt.format(Date(vm.occurredAt)), maxLines = 1)
-                }
-            }
-
-            // ── Account (optional) ────────────────────────────────────────────
-            OutlinedTextField(
-                value         = vm.accountTail,
-                onValueChange = { if (it.length <= 4) vm.accountTail = it.filter { c -> c.isDigit() } },
-                label         = { Text("Last 4 digits of account (optional)") },
-                placeholder   = { Text("e.g. 4321") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                singleLine    = true,
-                modifier      = Modifier.fillMaxWidth()
-            )
-
-            // ── Notes (optional) ──────────────────────────────────────────────
-            OutlinedTextField(
-                value         = vm.notes,
-                onValueChange = { vm.notes = it },
-                label         = { Text("Notes (optional)") },
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                maxLines      = 3,
-                modifier      = Modifier.fillMaxWidth()
-            )
-
-            Spacer(Modifier.height(4.dp))
-
-            // ── Save button ───────────────────────────────────────────────────
-            Button(
-                onClick  = { vm.save(onBack) },
-                enabled  = vm.isValid,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-            ) {
-                Text("Save Transaction", style = MaterialTheme.typography.titleSmall)
-            }
-
-            Spacer(Modifier.height(16.dp))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedButton(onClick = vm::clear, modifier = Modifier.weight(1f).height(44.dp)) { Text("C") }
+            OutlinedButton(onClick = vm::equals, modifier = Modifier.weight(3f).height(44.dp)) { Text("=") }
         }
     }
 }

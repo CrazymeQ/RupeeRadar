@@ -44,8 +44,12 @@ class MainActivity : AppCompatActivity() {
         const val RELOCK_GRACE_MS = 30_000L
     }
 
+    /** Route asked for by the widget / QS tile ("+ Cash"); consumed by AppNavHost after unlock. */
+    private val pendingOpen = androidx.compose.runtime.mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) pendingOpen.value = intent?.getStringExtra(com.expensetracker.widget.CashEntry.EXTRA_OPEN)
 
         // FLAG_SECURE: prevent screenshots / screen recording on all windows.
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -57,6 +61,16 @@ class MainActivity : AppCompatActivity() {
                 AppWithBiometricGate()
             }
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra(com.expensetracker.widget.CashEntry.EXTRA_OPEN)?.let { pendingOpen.value = it }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        com.expensetracker.widget.SpendWidgetProvider.refresh(this)
     }
 
     @Composable
@@ -112,7 +126,7 @@ class MainActivity : AppCompatActivity() {
         // Once unlocked, the app stays composed underneath the lock screen so a
         // re-lock doesn't throw away the screen the user was on.
         Box(Modifier.fillMaxSize()) {
-            if (everUnlocked) AppNavHost()
+            if (everUnlocked) AppNavHost(pendingOpen = pendingOpen.value, onOpened = { pendingOpen.value = null })
             when (authState) {
                 true  -> Unit
                 false -> LockedScreen(

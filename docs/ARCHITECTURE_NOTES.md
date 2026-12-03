@@ -167,3 +167,11 @@ back to plain prefs), `AppLockPrefs`, `BiometricHelper`. Manifest has no INTERNE
 - **Exception on record**: `SipReclassify` changes `type` on user-edited rows once (user-approved 2026-12-03). Everything else still skips `isUserEdited`.
 - Commitments are not spend totals; spend still comes only from `spend_view`.
 
+## 8. After Phase 5 (capture accuracy, entry, filters — schema v5)
+
+- **Pipeline order**: ignored-hash → statement → parse → (rejected: sender templates → else record balance + park in `unrecognized_messages` if `UnrecognizedFilter.isCandidate`) → normalize → categorize → dedup → account → insert → `recordBalance` (not for cards) → linker.
+- **Pure**: `BalanceExtractor`, `UnrecognizedFilter`, `BankSender`, `SmsTemplate`, `MessageTokens`, `CsvTable`/`CsvMapping`/`CsvRowMapper`/`ImportDedup`, `Calculator`, `TxFilter`, `EntrySuggestions`, `CaptureHealth`, `SafeToSpend`.
+- **Android**: `UnrecognizedStore`/`UnrecognizedInbox` (cleanup at startup + daily in `RecurringWorker`), `CaptureHealthStore` (prefs `capture_health`, `markSeen` from receiver/listener), `BalanceBackfill` (prefs `balance_backfill`, once), `SavedFilterStore` (prefs `saved_filters`), `SpendWidgetProvider` + `CashTileService` + `CashEntry` (intent extra `open=add_cash`, MainActivity `singleTop`, consumed by `AppNavHost` only after unlock and onboarding).
+- Widget numbers come from `SpendRepository` (spend_view), like every other total. Filters only choose which rows are shown; day totals still sum spend_view rows for the shown ids.
+- `Linker.VERSION` = 2 (history re-run after the account-tail fix). Bump it when account/linking rules change.
+

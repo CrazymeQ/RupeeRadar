@@ -2,4 +2,6 @@
 <resources>
     <string name="app_name">Expense Tracker</string>
     <string name="notification_listener_label">Expense capture</string>
+    <string name="widget_description">Today\'s spend, safe-to-spend and + Cash</string>
+    <string name="tile_add_cash">+ Cash</string>
 </resources>

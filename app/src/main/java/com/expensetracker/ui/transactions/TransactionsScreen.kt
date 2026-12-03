@@ -98,6 +98,13 @@ fun TransactionsScreen(
                 )
             }
 
+            // ── Search + filters (Phase 5) ────────────────────────────────────
+            item(key = "search_filters") {
+                val saved by vm.savedFilters.collectAsState()
+                TxFilterBar(state.filter, state.resultCount, saved, state.accounts,
+                    onChange = vm::setTxFilter, onSave = vm::saveFilter, onDeleteSaved = vm::deleteSavedFilter)
+            }
+
             // ── Category filter chips ─────────────────────────────────────────
             item(key = "category_filter") {
                 Row(

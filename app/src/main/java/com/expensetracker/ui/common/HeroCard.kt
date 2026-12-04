@@ -83,6 +83,7 @@ fun HeroCard(
                     text  = eyebrow,
                     color = Color.White.copy(alpha = 0.85f),
                     style = RupeeText.eyebrow,
+                    modifier = Modifier.weight(1f).padding(end = Space.sm),
                 )
                 trendPct?.let {
                     TrendPill(it)
@@ -91,11 +92,11 @@ fun HeroCard(
 
             Spacer(Modifier.height(Space.lg))
 
-            Text(
+            FitText(
                 text  = amountInr,
                 color = Color.White,
                 style = RupeeText.displayHero.capFontScale(),
-                maxLines = 1,
+                modifier = Modifier.fillMaxWidth(),
             )
 
             Spacer(Modifier.height(Space.xs))
@@ -134,6 +135,7 @@ private fun TrendPill(pct: Int) {
         Text(
             "$sign$pct%",
             color = Color.White,
+            softWrap = false,
             style = RupeeText.eyebrow.copy(letterSpacing = androidx.compose.ui.unit.TextUnit.Unspecified),
         )
     }

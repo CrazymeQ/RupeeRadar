@@ -123,7 +123,11 @@ val RupeeRadarTypography = Typography(
  * not via `MaterialTheme.typography` (Material 3 doesn't expose extras).
  */
 object RupeeText {
+    /** Equal-width digits, so amounts line up in columns. */
+    private const val TABULAR = "tnum"
+
     val displayHero = TextStyle(
+        fontFeatureSettings = TABULAR,
         fontFamily = Jakarta,
         fontWeight = FontWeight.Bold,
         fontSize   = 44.sp,
@@ -132,6 +136,7 @@ object RupeeText {
     )
 
     val displayAmount = TextStyle(
+        fontFeatureSettings = TABULAR,
         fontFamily = Jakarta,
         fontWeight = FontWeight.SemiBold,
         fontSize   = 26.sp,
@@ -140,6 +145,7 @@ object RupeeText {
     )
 
     val amountLarge = TextStyle(
+        fontFeatureSettings = TABULAR,
         fontFamily = Jakarta,
         fontWeight = FontWeight.SemiBold,
         fontSize   = 16.sp,
@@ -147,6 +153,7 @@ object RupeeText {
     )
 
     val amountMedium = TextStyle(
+        fontFeatureSettings = TABULAR,
         fontFamily = Jakarta,
         fontWeight = FontWeight.Medium,
         fontSize   = 14.sp,

@@ -269,7 +269,7 @@ private fun <T> ChoiceDialog(title: String, options: List<T>, label: (T) -> Stri
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TxListItem(
+internal fun TxListItem(
     tx: TransactionEntity,
     category: CategoryEntity?,
     splitCount: Int,
@@ -279,6 +279,25 @@ private fun TxListItem(
 ) {
     val ui = if (category != null) categoryUi(category.iconKey, category.colorHex) else null
     val badge = Labels.badge(tx.type, tx.status)
+    val large = com.expensetracker.ui.common.isLargeText()
+    val amount: @Composable () -> Unit = {
+            Text(
+                text       = (if (tx.isDebit) "- " else "+ ") + FormatUtils.formatInr(tx.amountPaise),
+                softWrap   = false,
+                style      = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.Medium,
+                color      = when {
+                    badge != null -> MaterialTheme.colorScheme.onSurfaceVariant      // neutral: not spend/income
+                    tx.isDebit    -> com.expensetracker.ui.theme.SemDanger
+                    else          -> com.expensetracker.ui.theme.SemSuccess
+                }
+            )
+            Text(
+                text  = FormatUtils.formatTime(tx.occurredAt),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+    }
     Row(
         modifier          = Modifier
             .fillMaxWidth()
@@ -301,43 +320,34 @@ private fun TxListItem(
         com.expensetracker.ui.common.MerchantAvatar(tx.merchant, tx.merchantKey, ui?.icon, ui?.color)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    tx.merchant ?: "Unknown",
-                    style    = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                if (badge != null) com.expensetracker.ui.common.TypeBadge(badge)
-            }
+            Text(
+                tx.merchant ?: "Unknown",
+                style    = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
             val extra = listOfNotNull(
                 if (splitCount > 0) "Split ·$splitCount" else null,
                 if (tx.excludeFromStats) "Excluded" else null
             ).joinToString(" · ")
-            Text(
-                text  = (category?.name ?: if (tx.needsReview) "Needs review" else "Uncategorised") +
-                        (if (extra.isNotEmpty()) " · $extra" else ""),
-                style = MaterialTheme.typography.bodySmall,
-                color = if (tx.needsReview) MaterialTheme.colorScheme.error
-                        else MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text  = (category?.name ?: if (tx.needsReview) "Needs review" else "Uncategorised") +
+                            (if (extra.isNotEmpty()) " · $extra" else ""),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (tx.needsReview) MaterialTheme.colorScheme.error
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (badge != null && !large) com.expensetracker.ui.common.TypeBadge(badge)
+            }
+            if (large) {
+                if (badge != null) com.expensetracker.ui.common.TypeBadge(badge)
+                amount()
+            }
         }
-        Column(horizontalAlignment = androidx.compose.ui.Alignment.End) {
-            Text(
-                text       = (if (tx.isDebit) "- " else "+ ") + FormatUtils.formatInr(tx.amountPaise),
-                style      = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                color      = when {
-                    badge != null -> MaterialTheme.colorScheme.onSurfaceVariant      // neutral: not spend/income
-                    tx.isDebit    -> MaterialTheme.colorScheme.error
-                    else          -> MaterialTheme.colorScheme.tertiary
-                }
-            )
-            Text(
-                text  = FormatUtils.formatTime(tx.occurredAt),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        if (!large) Column(Modifier.padding(start = 8.dp), horizontalAlignment = androidx.compose.ui.Alignment.End) { amount() }
     }
 }

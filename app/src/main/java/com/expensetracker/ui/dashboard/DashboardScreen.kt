@@ -1,5 +1,7 @@
 package com.expensetracker.ui.dashboard
 
+import com.expensetracker.ui.common.capFontScale
+import com.expensetracker.ui.theme.Motion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -176,7 +178,7 @@ fun DashboardScreen(
                         " (${FormatUtils.formatShortDate(cycle.start)} – ${FormatUtils.formatShortDate(cycle.end)})".uppercase() else "") +
                     " · ${if (isExpense) "TOTAL SPENT" else "TOTAL INCOME"}",
                 amountInr     = if (com.expensetracker.ui.settings.DisplayPrefs.compactAmounts.collectAsState().value) com.expensetracker.money.Money.formatLakh(heroAmt) else FormatUtils.formatInr(heroAmt),
-                subtitle      = "across $txCount transaction${if (txCount != 1) "s" else ""}",
+                subtitle      = "across ${java.text.NumberFormat.getIntegerInstance(java.util.Locale("en", "IN")).format(txCount)} transaction${if (txCount != 1) "s" else ""}",
                 monthProgress = if (state.timeframe == Timeframe.ThisMonth) monthProgress else null,
                 modifier      = Modifier.padding(horizontal = Space.lg, vertical = Space.sm)
             )
@@ -493,25 +495,13 @@ private fun WeeklyChartSection(
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
-private fun ComposeBarChart(
+internal fun ComposeBarChart(
     days: List<WeekDay>,
     selectedDay: WeekDay?,
     onDayClick: (WeekDay) -> Unit,
 ) {
     val maxSpend = days.maxOfOrNull { it.spendPaise }
         .takeIf { it != null && it > 0L } ?: 1L
-
-    // Today's bar subtle pulse: alpha 0.80 ↔ 1.0 over 1.5 s
-    val infiniteTransition = rememberInfiniteTransition(label = "chartPulse")
-    val todayAlpha by infiniteTransition.animateFloat(
-        initialValue  = 0.80f,
-        targetValue   = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation  = tween(1500, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "todayAlpha"
-    )
 
     Column {
         // Bars row
@@ -523,17 +513,16 @@ private fun ComposeBarChart(
         ) {
             days.forEach { day ->
                 val targetFrac = (day.spendPaise.toFloat() / maxSpend).coerceIn(0.04f, 1f)
-                // Spring-bounce on initial render and when data changes
+                // Settles without bounce when the data changes
                 val animFrac by animateFloatAsState(
                     targetValue   = targetFrac,
                     animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness    = Spring.StiffnessLow
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness    = Spring.StiffnessMediumLow
                     ),
                     label = "bar_${day.label}"
                 )
                 val barAlpha = when {
-                    day.isToday         -> todayAlpha
                     day == selectedDay  -> 1.0f
                     selectedDay != null -> 0.45f
                     else                -> 1.0f
@@ -543,6 +532,12 @@ private fun ComposeBarChart(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
+                        // The whole column is the target, so a ₹0 day is as easy to tap as a big one.
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication        = null,
+                            onClick           = { onDayClick(day) }
+                        )
                         .semantics(mergeDescendants = true) {
                             contentDescription = "${day.label}${if (day.isToday) " (today)" else ""}, ${FormatUtils.formatInr(day.spendPaise)}"
                             onClick { onDayClick(day); true }
@@ -559,11 +554,6 @@ private fun ComposeBarChart(
                             .clip(RupeeShape.xs)
                             .alpha(barAlpha)
                             .background(if (day.isToday) BarChartTodayBrush else BarChartBrush)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication        = null,
-                                onClick           = { onDayClick(day) }
-                            )
                     )
                 }
             }
@@ -581,7 +571,7 @@ private fun ComposeBarChart(
                     text      = day.label,
                     modifier  = Modifier.weight(1f),
                     textAlign = TextAlign.Center,
-                    style     = MaterialTheme.typography.labelSmall,
+                    style     = MaterialTheme.typography.labelSmall.capFontScale(),
                     color     = if (day.isToday) BrandCoral
                                 else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines  = 1
@@ -597,16 +587,6 @@ private fun ComposeBarChart(
 
 @Composable
 private fun ReviewBanner(count: Int, onClick: () -> Unit) {
-    val infiniteTransition = rememberInfiniteTransition(label = "reviewPulse")
-    val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue  = 0.25f,
-        targetValue   = 0.70f,
-        animationSpec = infiniteRepeatable(
-            animation  = tween(1000),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulseAlpha"
-    )
     val bannerBg = remember {
         Brush.linearGradient(
             colors = listOf(BrandCoral.copy(alpha = 0.20f), BrandAmber.copy(alpha = 0.15f))
@@ -619,7 +599,7 @@ private fun ReviewBanner(count: Int, onClick: () -> Unit) {
             .padding(horizontal = Space.lg, vertical = Space.xs)
             .clip(RupeeShape.lg)
             .background(bannerBg)
-            .border(0.5.dp, BrandCoral.copy(alpha = pulseAlpha), RupeeShape.lg)
+            .border(0.5.dp, BrandCoral.copy(alpha = 0.55f), RupeeShape.lg)
             .clickable(onClick = onClick)
             .padding(Space.md),
         verticalAlignment = Alignment.CenterVertically,
@@ -665,11 +645,11 @@ private fun ReviewBanner(count: Int, onClick: () -> Unit) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
-private fun DashBudgetBar(label: String, spent: Long, limit: Long, color: Color) {
+internal fun DashBudgetBar(label: String, spent: Long, limit: Long, color: Color) {
     val pct = if (limit > 0) (spent.toFloat() / limit).coerceIn(0f, 1f) else 0f
     val animPct by animateFloatAsState(
         targetValue   = pct,
-        animationSpec = tween(600),
+        animationSpec = tween(Motion.VALUE_MS, easing = Motion.EaseOut),
         label         = "budget_$label"
     )
     val barBrush: Brush = when {
@@ -688,9 +668,13 @@ private fun DashBudgetBar(label: String, spent: Long, limit: Long, color: Color)
             Text(
                 text  = label,
                 style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(end = Space.sm)
             )
             Text(
+                softWrap = false,
                 text  = "${FormatUtils.formatInrCompact(spent)} / ${FormatUtils.formatInrCompact(limit)}",
                 style = MaterialTheme.typography.labelMedium,
                 color = when {
@@ -726,7 +710,7 @@ private fun DashBudgetBar(label: String, spent: Long, limit: Long, color: Color)
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
-private fun DashCategorySpendRow(cat: CategoryEntity, spent: Long, total: Long) {
+internal fun DashCategorySpendRow(cat: CategoryEntity, spent: Long, total: Long) {
     val ui    = categoryUi(cat.iconKey, cat.colorHex)
     val color = categoryColorFor(cat.colorHex)
     val pct   = if (total > 0) (spent * 100 / total).toInt() else 0

@@ -4,5 +4,10 @@
 
     <application
         android:label="@string/app_name_debug"
-        tools:replace="android:label" />
+        tools:replace="android:label">
+        <!-- Component stress test with invented data; exists in debug builds only. -->
+        <activity
+            android:name="com.expensetracker.debug.UiLabActivity"
+            android:exported="true" />
+    </application>
 </manifest>

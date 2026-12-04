@@ -65,3 +65,9 @@ Spec: `docs/IMPROVEMENTS_SPEC.md`. One phase per session; tick it and add 3–6 
 - Old "Rs 139"-style rules (423 of 489) dropped during the rule move; 66 real ones kept.
 - Card "Statement is sent to…" SMS now rejected (fixture added).
 - Known, for Phase 3: own-account IMPS/RTGS and iWish deposits (~₹X) count as spend until self-transfer detection lands.
+
+### UI polish after Phase 7 (2026-12-04, using the emilkowalski design skills)
+- Motion: tab switches instant, other screens fade 200/120 ms (shared values in `ui/theme/Motion.kt`); removed the endless pulses on today's bar and the review banner; weekly bars no longer bounce; budget bar 250 ms.
+- Layout: whole weekday column is tappable; long names end in "…"; headline amount shrinks to fit (`FitText`); tabular digits; at font scale ≥ 1.5 row amounts move under the name; type badges sit beside the category; income/spend colours match between Home and Transactions.
+- Stress screen (debug builds only): `adb shell am start -n com.expensetracker.debug/com.expensetracker.debug.UiLabActivity --es data worst --ef font 2.0` — invented data, no database access.
+- Known: an 8-digit amount plus a badge shrinks the Home row's category to "…". Real screens not reviewed by eye (app lock). Instrumented tests not re-run (UI-only change).

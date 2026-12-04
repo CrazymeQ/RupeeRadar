@@ -1,5 +1,13 @@
 package com.expensetracker.ui.nav
 
+import com.expensetracker.ui.theme.Motion
+import androidx.navigation.NavBackStackEntry
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -111,7 +119,12 @@ fun AppNavHost(pendingOpen: String? = null, onOpened: () -> Unit = {}) {
         NavHost(
             navController    = navController,
             startDestination = startDest,
-            modifier         = Modifier.padding(innerPadding)
+            modifier         = Modifier.padding(innerPadding),
+            // Tabs are switched all day: no animation. Other screens get a short fade.
+            enterTransition    = { if (betweenTabs()) EnterTransition.None else screenIn },
+            exitTransition     = { if (betweenTabs()) ExitTransition.None else screenOut },
+            popEnterTransition = { if (betweenTabs()) EnterTransition.None else screenIn },
+            popExitTransition  = { if (betweenTabs()) ExitTransition.None else screenOut },
         ) {
             // ── Onboarding ────────────────────────────────────────────────────
             composable(AppDestination.Onboarding.route) {
@@ -240,3 +253,11 @@ fun AppNavHost(pendingOpen: String? = null, onOpened: () -> Unit = {}) {
         }
     }
 }
+
+private val tabRoutes = bottomNavItems.map { it.destination.route }.toSet()
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.betweenTabs() =
+    initialState.destination.route in tabRoutes && targetState.destination.route in tabRoutes
+
+private val screenIn = fadeIn(tween(Motion.SCREEN_IN_MS, easing = Motion.EaseOut))
+private val screenOut = fadeOut(tween(Motion.SCREEN_OUT_MS, easing = Motion.EaseOut))

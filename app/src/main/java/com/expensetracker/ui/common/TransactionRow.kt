@@ -1,5 +1,6 @@
 package com.expensetracker.ui.common
 
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -54,6 +55,24 @@ fun TransactionRow(
     /** merchantKey, for a stable avatar colour. */
     avatarKey: String? = null,
 ) {
+    val large = isLargeText()
+    val amount: @Composable () -> Unit = {
+            Text(
+                text  = if (isExpense) "- $amountInr" else "+ $amountInr",
+                style = RupeeText.amountLarge,
+                softWrap = false,
+                color = when {
+                    badge != null -> MaterialTheme.colorScheme.onSurfaceVariant
+                    isExpense     -> SemDanger
+                    else          -> SemSuccess
+                },
+            )
+            Text(
+                text  = time,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+    }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.md),
@@ -72,42 +91,33 @@ fun TransactionRow(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
+            Text(
+                text  = merchant,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text  = merchant,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    text  = categoryName,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                if (badge != null) TypeBadge(badge)
+                if (badge != null && !large) TypeBadge(badge)
             }
-            Text(
-                text  = categoryName,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
+            if (large) {
+                if (badge != null) TypeBadge(badge)
+                amount()
+            }
         }
 
-        Column(
+        if (!large) Column(
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text  = if (isExpense) "- $amountInr" else "+ $amountInr",
-                style = RupeeText.amountLarge,
-                color = when {
-                    badge != null -> MaterialTheme.colorScheme.onSurfaceVariant
-                    isExpense     -> SemDanger
-                    else          -> SemSuccess
-                },
-            )
-            Text(
-                text  = time,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        ) { amount() }
     }
 }

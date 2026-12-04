@@ -50,6 +50,8 @@ fun AppNavHost(pendingOpen: String? = null, onOpened: () -> Unit = {}) {
         AppDestination.Onboarding.route
 
     val navController = rememberNavController()
+    /** Picked on Home's graph, waiting for the Transactions tab to apply it. */
+    var spendDrill by remember { mutableStateOf<com.expensetracker.data.filter.SpendDrill?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
 
     // "+ Cash" from the widget / Quick Settings tile (only after onboarding).
@@ -89,13 +91,20 @@ fun AppNavHost(pendingOpen: String? = null, onOpened: () -> Unit = {}) {
                             selected = currentDest?.hierarchy?.any {
                                 it.route == item.destination.route
                             } == true,
-                            onClick  = {
+                            onClick  = onClick@{
+                                // Home is the bottom of the stack: go back down to it. Navigating with
+                                // restoreState would bring back whatever was just popped off it, so the
+                                // button would bounce straight back to Transactions.
+                                if (item.destination == AppDestination.Dashboard) {
+                                    if (currentRoute == item.destination.route ||
+                                        navController.popBackStack(item.destination.route, inclusive = false)) return@onClick
+                                }
                                 navController.navigate(item.destination.route) {
                                     popUpTo(navController.graph.findStartDestination().id) {
                                         saveState = true
                                     }
                                     launchSingleTop = true
-                                    restoreState    = true
+                                    restoreState    = item.destination != AppDestination.Dashboard
                                 }
                             },
                             icon  = { Icon(item.icon, item.label) },
@@ -147,13 +156,21 @@ fun AppNavHost(pendingOpen: String? = null, onOpened: () -> Unit = {}) {
                     onTransactionClick = { navController.navigate(AppDestination.Transactions.route) },
                     onRecurringClick   = { navController.navigate(AppDestination.Recurring.route) },
                     onFixCapture       = { navController.navigate(AppDestination.CaptureHelp.route) },
-                    onUnrecognizedClick = { navController.navigate(AppDestination.Unrecognized.route) }
+                    onUnrecognizedClick = { navController.navigate(AppDestination.Unrecognized.route) },
+                    onShowTransactions = { drill ->
+                        spendDrill = drill
+                        // Pushed on top of Home, which stays as it is for Back to return to.
+                        navController.navigate(AppDestination.Transactions.route) { launchSingleTop = true }
+                    }
                 )
             }
 
             composable(AppDestination.Transactions.route) {
                 TransactionsScreen(
-                    onTransactionClick = { /* detail sheet is inline */ }
+                    onTransactionClick = { /* detail sheet is inline */ },
+                    drill = spendDrill,
+                    onDrillApplied = { spendDrill = null },
+                    onBack = { navController.popBackStack() }
                 )
             }
 

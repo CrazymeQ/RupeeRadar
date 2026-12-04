@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
@@ -41,8 +42,15 @@ import com.expensetracker.ui.util.FormatUtils
 @Composable
 fun TransactionsScreen(
     onTransactionClick: (Long) -> Unit,
+    drill: com.expensetracker.data.filter.SpendDrill? = null,
+    onDrillApplied: () -> Unit = {},
+    onBack: () -> Unit = {},
     vm: TransactionsViewModel = viewModel()
 ) {
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(drill) {
+        if (drill != null) { vm.showDrill(drill); listState.scrollToItem(0); onDrillApplied() }
+    }
     val state by vm.uiState.collectAsState()
     val catById = state.categories.associateBy { it.id }
     var sheetTxId by remember { mutableStateOf<Long?>(null) }
@@ -87,11 +95,34 @@ fun TransactionsScreen(
         }
     ) { innerPadding ->
         LazyColumn(
+            state          = listState,
             modifier       = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(bottom = 16.dp)
+            contentPadding = PaddingValues(bottom = 96.dp)   // clears the + button
         ) {
+            // ── Selection made on Home's graph ────────────────────────────────
+            state.drill?.let { d ->
+                item(key = "drill_banner") {
+                    Surface(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                        shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primaryContainer) {
+                        Row(Modifier.padding(start = 4.dp, top = 8.dp, bottom = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = onBack) {
+                                Icon(Icons.Filled.ArrowBack, "Back", tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(d.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                Text("${state.resultCount} payment${if (state.resultCount != 1) "s" else ""} · ${FormatUtils.formatInr(state.drillSpend)} spent",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            }
+                            IconButton(onClick = vm::clearDrill) {
+                                Icon(Icons.Filled.Close, "Show all transactions", tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                            }
+                        }
+                    }
+                }
+            }
+
             // ── Timeframe selector ────────────────────────────────────────────
             item(key = "timeframe_selector") {
                 TimeframeSelector(
@@ -109,7 +140,7 @@ fun TransactionsScreen(
             }
 
             // ── Category filter chips ─────────────────────────────────────────
-            item(key = "category_filter") {
+            if (state.drill == null) item(key = "category_filter") {
                 Row(
                     modifier  = Modifier
                         .horizontalScroll(rememberScrollState())

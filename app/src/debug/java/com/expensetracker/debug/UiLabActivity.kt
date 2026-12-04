@@ -83,6 +83,25 @@ private fun Lab(startWorst: Boolean) {
                 Modifier.fillMaxWidth().padding(24.dp))
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            var period by remember { mutableStateOf(com.expensetracker.ui.util.HomePeriod()) }
+            val labNow = System.currentTimeMillis()
+            val n = -period.offset
+            val ring = if (bad) listOf(9_80_00_000_00L, 7_40_000_00L, 100L, 100L, 50L, 20L, 10L) else listOf(9_80_000L, 7_40_000L, 6_12_000L, 5_60_000L, 2_50_000L)
+            val names = if (bad) listOf("Health, Wellness and Personal Care Expenses", "Uncategorised", "श्री गणेश किराना", "Food", "J", "Bills", "Other")
+                        else listOf("Shopping", "Bills", "Food", "Groceries", "Transport")
+            val colors = listOf(0xFF7C3AED, 0xFFFF5757, 0xFFFFAB40, 0xFF06D6A0, 0xFF3B82F6, 0xFFB645D9, 0xFF8E8D97)
+            val slices = ring.mapIndexed { i, v -> com.expensetracker.ui.dashboard.RingSlice(i.toLong(), names[i], androidx.compose.ui.graphics.Color(colors[i]), v + n * 1_000L) }
+            var picked by remember(period) { mutableStateOf<Long?>(null) }
+            com.expensetracker.ui.dashboard.PeriodRing(
+                picked = picked, onPick = { picked = it },
+                unit = period.unit, dateLabel = period.label(labNow, 1),
+                totalPaise = slices.sumOf { it.paise }, caption = "${23 + n} payments",
+                footnote = "+ ₹85,000 received", slices = slices, money = FormatUtils::formatInr,
+                canGoNext = period.canGoNext,
+                onUnit = { period = com.expensetracker.ui.util.HomePeriod(it) },
+                onShift = { period = period.shift(it) },
+            )
+            Text("offset ${period.offset} · ${period.unit.label}", Modifier.padding(horizontal = 16.dp))
             HeroCard(
                 eyebrow = "THIS MONTH · TOTAL SPENT", amountInr = FormatUtils.formatInr(total),
                 subtitle = "across ${if (bad) 12_847 else 47} transactions", trendPct = if (bad) 48_210 else 12,

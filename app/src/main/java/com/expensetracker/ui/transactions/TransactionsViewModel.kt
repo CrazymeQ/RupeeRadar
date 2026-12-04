@@ -9,6 +9,7 @@ import com.expensetracker.data.db.CategoryEntity
 import com.expensetracker.data.db.SpendView
 import com.expensetracker.data.db.TransactionEntity
 import com.expensetracker.data.db.TxnType
+import com.expensetracker.data.filter.SpendDrill
 import com.expensetracker.data.usecase.SplitRules
 import com.expensetracker.ui.common.CategoryChangeFlow
 import com.expensetracker.ui.util.FormatUtils
@@ -33,6 +34,10 @@ data class TransactionsUiState(
     /** Search text + filters (Phase 5); a date range in it overrides [timeframe]. */
     val filter: com.expensetracker.data.filter.TxFilter = com.expensetracker.data.filter.TxFilter(),
     val resultCount: Int                            = 0,
+    /** Set when opened from Home's graph: only the rows behind that number are listed. */
+    val drill: SpendDrill?                          = null,
+    /** Net spend of the listed drill rows, from spend_view. */
+    val drillSpend: Long                            = 0L,
     val isLoading: Boolean                          = true
 ) {
     fun find(id: Long): TransactionEntity? = groupedByDay.values.firstNotNullOfOrNull { day -> day.firstOrNull { it.id == id } }
@@ -51,6 +56,7 @@ class TransactionsViewModel(app: Application) : AndroidViewModel(app) {
     private val _filterCat   = MutableStateFlow<Long?>(null)
     private val _selectedIds = MutableStateFlow<Set<Long>>(emptySet())
     private val _txFilter    = MutableStateFlow(com.expensetracker.data.filter.TxFilter())
+    private val _drill       = MutableStateFlow<SpendDrill?>(null)
     val savedFilters = container.savedFilters.all
 
     /** Split part id → person who owes it (open lend entries), for the split dialog. */
@@ -65,13 +71,14 @@ class TransactionsViewModel(app: Application) : AndroidViewModel(app) {
     val messages: SharedFlow<TxMessage> = _messages
 
     private data class Params(val timeframe: Timeframe, val filterCat: Long?, val selected: Set<Long>,
-                              val f: com.expensetracker.data.filter.TxFilter)
+                              val f: com.expensetracker.data.filter.TxFilter, val drill: SpendDrill? = null)
 
     val uiState: StateFlow<TransactionsUiState> = combine(
         _timeframe, _filterCat, _selectedIds, _txFilter, com.expensetracker.data.cycle.MonthCycle.startDay
     ) { timeframe, filterCat, selected, f, _ ->
         Params(timeframe, filterCat, selected, f)
-    }.flatMapLatest { (timeframe, filterCat, selected, f) ->
+    }.combine(_drill) { params, drill -> params.copy(drill = drill) }
+        .flatMapLatest { (timeframe, filterCat, selected, f, drill) ->
         val (from, to) = if (f.hasDateRange) (f.fromMs ?: 0L) to (f.toMs ?: Long.MAX_VALUE) else timeframe.toRange()
         combine(
             container.transactionRepository.observeByDateRange(from, to),
@@ -80,7 +87,13 @@ class TransactionsViewModel(app: Application) : AndroidViewModel(app) {
             container.accountRepository.observeAll()
         ) { txs, spendRows, cats, accounts ->
             val (children, topLevel) = txs.partition { it.parentId != null }
-            val filtered = topLevel.filter { (filterCat == null || it.categoryId == filterCat) && f.matches(it) }
+            val drillRows = drill?.rows(spendRows, com.expensetracker.data.organize.CategoryTree.parentMap(cats))
+            val drillIds = drillRows?.map { it.id }?.toSet()
+            val filtered = topLevel.filter { tx ->
+                (filterCat == null || tx.categoryId == filterCat) && f.matches(tx) &&
+                    // A split payment is listed if any of its parts is behind the number.
+                    (drillIds == null || tx.id in drillIds || children.any { it.parentId == tx.id && it.id in drillIds })
+            }
             // Day totals still come from spend_view rows — only restricted to the rows shown.
             val shownIds = filtered.map { it.id }.toSet().let { ids -> ids + children.filter { it.parentId in ids }.map { it.id } }
             val grouped  = LinkedHashMap(
@@ -94,7 +107,7 @@ class TransactionsViewModel(app: Application) : AndroidViewModel(app) {
                 groupedByDay     = grouped,
                 childrenByParent = children.groupBy { it.parentId!! },
                 daySpend         = spendRows
-                    .filter { it.kind == SpendView.KIND_SPEND && it.id in shownIds }
+                    .filter { it.kind == SpendView.KIND_SPEND && it.id in shownIds && (drillIds == null || it.id in drillIds) }
                     .groupBy { FormatUtils.toDayKey(it.occurredAt) }
                     .mapValues { (_, rows) -> rows.sumOf { it.amountPaise } },
                 categories       = cats,
@@ -102,16 +115,34 @@ class TransactionsViewModel(app: Application) : AndroidViewModel(app) {
                 selectedIds      = selected.intersect(topLevel.map { it.id }.toSet()),
                 filter           = f,
                 resultCount      = filtered.size,
+                drill            = drill,
+                drillSpend       = drillRows.orEmpty().filter { it.id in shownIds }.sumOf { it.amountPaise },
                 isLoading        = false
             )
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TransactionsUiState())
 
-    fun setTimeframe(tf: Timeframe) { _timeframe.value = tf }
+    fun setTimeframe(tf: Timeframe) { _drill.value = null; _timeframe.value = tf }
 
     fun setFilter(categoryId: Long?) { _filterCat.value = categoryId }
 
-    fun setTxFilter(f: com.expensetracker.data.filter.TxFilter) { _txFilter.value = f }
+    /** Search narrows a graph selection; choosing other dates replaces it. */
+    fun setTxFilter(f: com.expensetracker.data.filter.TxFilter) {
+        if (f.hasDateRange) _drill.value = null
+        _txFilter.value = f
+    }
+
+    /** From Home's graph: that period and category, with every other filter cleared. */
+    fun showDrill(drill: SpendDrill) {
+        _txFilter.value = com.expensetracker.data.filter.TxFilter()
+        _filterCat.value = null
+        _selectedIds.value = emptySet()
+        _timeframe.value = Timeframe.Custom(drill.from, drill.to)
+        _drill.value = drill
+    }
+
+    /** Drops the graph selection and returns to the normal list. */
+    fun clearDrill() { _drill.value = null; _timeframe.value = Timeframe.ThisMonth }
     fun saveFilter(name: String) = container.savedFilters.save(name, _txFilter.value)
     fun deleteSavedFilter(name: String) = container.savedFilters.delete(name)
 

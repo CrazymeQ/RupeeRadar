@@ -7,6 +7,8 @@ Package `com.expensetracker`, minSdk 26. Manual DI in `di/AppContainer.kt` (no H
   (Gradle runs on `/opt/homebrew/opt/openjdk@17`, set in `gradle.properties`).
 - Improvement program: `docs/IMPROVEMENTS_SPEC.md`; progress in `docs/PROGRESS.md`;
   architecture map + risks in `docs/ARCHITECTURE_NOTES.md`. Do one phase per session.
+- Agreed UI behaviour is in `docs/UI_REQUIREMENTS.md`; any UI change or redesign must keep it. UI work goes
+  page by page: agree functionality first, then visuals.
 - Parser fixtures: `app/src/test/resources/sms_fixtures/` (run by `SmsFixtureTest`); merchant normaliser
   fixtures: `app/src/test/resources/merchant_fixtures/cases.txt` (run by `MerchantNormalizerFixtureTest`).
 

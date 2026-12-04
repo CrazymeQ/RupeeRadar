@@ -1,5 +1,10 @@
 package com.expensetracker.ui.addtransaction
 
+import com.expensetracker.ui.common.FitText
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.platform.LocalView
+import android.view.HapticFeedbackConstants
+import android.os.Build
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -28,6 +33,7 @@ fun AddTransactionScreen(onBack: () -> Unit, vm: AddTransactionViewModel = viewM
     val categories by vm.categories.collectAsState()
     var dateOpen by remember { mutableStateOf(false) }
     val catById = categories.associateBy { it.id }
+    val view = LocalView.current
 
     Scaffold(topBar = {
         TopAppBar(title = { Text(if (vm.isExpense) "Add expense" else "Add income") },
@@ -37,7 +43,9 @@ fun AddTransactionScreen(onBack: () -> Unit, vm: AddTransactionViewModel = viewM
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 // Amount + expression
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
-                    Text(vm.amountPaise?.let { FormatUtils.formatInr(it) } ?: "₹0", fontSize = 40.sp, fontWeight = FontWeight.SemiBold)
+                    FitText(vm.amountPaise?.let { FormatUtils.formatInr(it) } ?: "₹0",
+                        style = TextStyle(fontSize = 40.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurface)
                     if (vm.expr.any { it in "+−×÷" }) Text(vm.expr, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -69,7 +77,10 @@ fun AddTransactionScreen(onBack: () -> Unit, vm: AddTransactionViewModel = viewM
                 OutlinedTextField(vm.notes, { vm.notes = it }, label = { Text("Note") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             }
             Keypad(vm)
-            Button(onClick = { vm.save(onBack) }, enabled = vm.isValid, modifier = Modifier.fillMaxWidth().padding(16.dp).height(52.dp)) {
+            Button(onClick = {
+                view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
+                vm.save(onBack)
+            }, enabled = vm.isValid, modifier = Modifier.fillMaxWidth().padding(16.dp).height(52.dp)) {
                 Text(if (vm.merchant.isBlank()) "Enter who it was paid to" else "Save")
             }
         }
@@ -79,6 +90,7 @@ fun AddTransactionScreen(onBack: () -> Unit, vm: AddTransactionViewModel = viewM
 
 @Composable
 private fun Keypad(vm: AddTransactionViewModel) {
+    val view = LocalView.current
     val rows = listOf(listOf("7", "8", "9", "÷"), listOf("4", "5", "6", "×"), listOf("1", "2", "3", "−"), listOf(".", "0", "⌫", "+"))
     Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         rows.forEach { r ->
@@ -86,7 +98,10 @@ private fun Keypad(vm: AddTransactionViewModel) {
                 r.forEach { k ->
                     val op = k in "÷×−+"
                     FilledTonalButton(
-                        onClick = { if (k == "⌫") vm.backspace() else vm.press(k) },
+                        onClick = {
+                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            if (k == "⌫") vm.backspace() else vm.press(k)
+                        },
                         modifier = Modifier.weight(1f).height(52.dp),
                         colors = if (op) ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
                                  else ButtonDefaults.filledTonalButtonColors()

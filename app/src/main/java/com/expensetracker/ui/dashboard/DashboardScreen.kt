@@ -1,5 +1,9 @@
 package com.expensetracker.ui.dashboard
 
+import com.expensetracker.ui.common.pressScale
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.ui.semantics.Role
 import com.expensetracker.ui.common.capFontScale
 import com.expensetracker.ui.theme.Motion
 import androidx.compose.ui.semantics.onClick
@@ -16,7 +20,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.RateReview
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -31,14 +34,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.expensetracker.data.db.CategoryEntity
+import com.expensetracker.data.filter.SpendDrill
 import com.expensetracker.data.db.isDebit
-import com.expensetracker.ui.common.HeroCard
-import com.expensetracker.ui.common.TimeframeSelector
 import com.expensetracker.ui.common.TransactionRow
 import com.expensetracker.ui.common.categoryUi
 import com.expensetracker.ui.theme.*
 import com.expensetracker.ui.util.FormatUtils
-import com.expensetracker.ui.util.Timeframe
+import com.expensetracker.ui.util.PeriodUnit
 import java.util.Calendar
 
 @Composable
@@ -48,6 +50,7 @@ fun DashboardScreen(
     onRecurringClick: () -> Unit,
     onFixCapture: () -> Unit,
     onUnrecognizedClick: () -> Unit,
+    onShowTransactions: (SpendDrill) -> Unit,
     vm: DashboardViewModel = viewModel(),
     statusVm: com.expensetracker.ui.capture.HomeStatusViewModel = viewModel(),
     insightsVm: com.expensetracker.ui.insights.InsightsViewModel = viewModel(),
@@ -63,10 +66,6 @@ fun DashboardScreen(
         return
     }
 
-    // Share of the user's month gone (cycle from their salary day). UI fraction, not money.
-    val cycleDay by com.expensetracker.data.cycle.MonthCycle.startDay.collectAsState()
-    val cycle = remember(cycleDay) { com.expensetracker.data.cycle.MonthCycle.current() }
-    val monthProgress = cycle.dayIndex(System.currentTimeMillis()).toFloat() / cycle.lengthDays
     var highlightedDay by remember { mutableStateOf<WeekDay?>(null) }
 
     LazyColumn(
@@ -76,142 +75,69 @@ fun DashboardScreen(
         contentPadding = PaddingValues(bottom = 96.dp)
     ) {
 
-        // ── Greeting header ───────────────────────────────────────────────────
-        item(key = "greeting") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = Space.lg, vertical = Space.md),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text  = "RUPEERADAR",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = BrandViolet
-                    )
-                    Text(
-                        text  = if (state.tabMode == TabMode.EXPENSE) "Your Spending" else "Your Income",
-                        style = MaterialTheme.typography.headlineLarge,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RupeeShape.sm)
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector        = Icons.Default.Notifications,
-                        contentDescription = null,
-                        tint               = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier           = Modifier.size(20.dp)
-                    )
-                }
-            }
-        }
-
-        // ── Expense / Income segmented toggle ─────────────────────────────────
-        item(key = "toggle") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = Space.lg)
-                    .clip(RupeeShape.sm)
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-            ) {
-                TabMode.entries.forEach { mode ->
-                    val selected = state.tabMode == mode
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .then(
-                                if (selected)
-                                    Modifier.clip(RupeeShape.sm).background(PrimaryActionBrush)
-                                else Modifier
-                            )
-                            .clickable { vm.setTabMode(mode) }
-                            .padding(vertical = 11.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text  = if (mode == TabMode.EXPENSE) "Expenses" else "Income",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (selected) Color.White
-                                    else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+        // ── Spend ring for the chosen day / week / month ──────────────────────
+        item(key = "period_ring") {
+            val compact by com.expensetracker.ui.settings.DisplayPrefs.compactAmounts.collectAsState()
+            val money: (Long) -> String = { p -> if (compact) com.expensetracker.money.Money.formatLakh(p) else FormatUtils.formatInr(p) }
+            val period by vm.period.collectAsState()
+            val picked by vm.picked.collectAsState()
+            val n = state.spendCount
+            val other = MaterialTheme.colorScheme.outline
+            val unfiled = MaterialTheme.colorScheme.onSurfaceVariant
+            val slices = RingMath.slices(state.categorySpend.mapNotNull { sum -> sum.categoryId?.let { it to sum.total } }, state.uncategorisedSpend)
+                .map { (key, paise) ->
+                    val cat = catById[key]
+                    when {
+                        key == RingMath.KEY_OTHER -> RingSlice(key, "Other", other, paise)
+                        cat == null -> RingSlice(key, "Uncategorised", unfiled, paise)
+                        else -> RingSlice(key, cat.name, categoryColorFor(cat.colorHex), paise)
                     }
                 }
-            }
-        }
-
-        // ── Bank filter chips ─────────────────────────────────────────────────
-        item(key = "bank_filter") {
-            Row(
-                modifier = Modifier
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = Space.lg, vertical = Space.sm),
-                horizontalArrangement = Arrangement.spacedBy(Space.sm)
-            ) {
-                BankFilter.entries.forEach { filter ->
-                    BankFilterChip(
-                        label    = filter.label,
-                        isAll    = filter == BankFilter.ALL,
-                        selected = state.bankFilter == filter,
-                        onClick  = { vm.setBankFilter(filter) }
-                    )
-                }
-            }
-        }
-
-        // ── Hero card ─────────────────────────────────────────────────────────
-        item(key = "hero_card") {
-            val isExpense = state.tabMode == TabMode.EXPENSE
-            val heroAmt   = if (isExpense) state.totalSpend else state.totalIncome
-            val txCount   = state.recentTransactions.size
-            HeroCard(
-                eyebrow       = "${state.timeframe.label.uppercase()}" +
-                    (if (cycleDay != 1 && state.timeframe == Timeframe.ThisMonth)
-                        " (${FormatUtils.formatShortDate(cycle.start)} – ${FormatUtils.formatShortDate(cycle.end)})".uppercase() else "") +
-                    " · ${if (isExpense) "TOTAL SPENT" else "TOTAL INCOME"}",
-                amountInr     = if (com.expensetracker.ui.settings.DisplayPrefs.compactAmounts.collectAsState().value) com.expensetracker.money.Money.formatLakh(heroAmt) else FormatUtils.formatInr(heroAmt),
-                subtitle      = "across ${java.text.NumberFormat.getIntegerInstance(java.util.Locale("en", "IN")).format(txCount)} transaction${if (txCount != 1) "s" else ""}",
-                monthProgress = if (state.timeframe == Timeframe.ThisMonth) monthProgress else null,
-                modifier      = Modifier.padding(horizontal = Space.lg, vertical = Space.sm)
+            PeriodRing(
+                unit       = period.unit,
+                dateLabel  = state.periodLabel,
+                totalPaise = state.totalSpend,
+                caption    = "${java.text.NumberFormat.getIntegerInstance(java.util.Locale("en", "IN")).format(n)} payment${if (n != 1) "s" else ""}",
+                footnote   = if (state.totalIncome > 0) "+ ${money(state.totalIncome)} received" else null,
+                slices     = slices,
+                picked     = picked,
+                onPick     = vm::pick,
+                money      = money,
+                canGoNext  = period.canGoNext,
+                onUnit     = vm::setUnit,
+                onShift    = vm::shiftPeriod,
+                onOpen     = { key ->
+                    // The range and categories of what is on screen right now.
+                    val (from, to) = state.period.range(System.currentTimeMillis(), com.expensetracker.data.cycle.MonthCycle.startDay.value)
+                    val shown = slices.map { it.key }.toSet()
+                    val categories = when (key) {
+                        null -> null
+                        RingMath.KEY_OTHER -> (state.categorySpend.mapNotNull { it.categoryId } + SpendDrill.UNCATEGORISED).toSet() - shown
+                        else -> setOf(key) // RingMath.KEY_UNCATEGORISED == SpendDrill.UNCATEGORISED
+                    }
+                    val name = slices.firstOrNull { it.key == key }?.name ?: "All spending"
+                    onShowTransactions(SpendDrill(from, to, "$name · ${state.periodLabel}", categories))
+                },
+                modifier   = Modifier.padding(vertical = Space.sm)
             )
         }
 
-        // ── Summary stat cards (Today / Yesterday / This Week) ────────────────
-        item(key = "summary_cards") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = Space.lg, vertical = Space.xs),
-                horizontalArrangement = Arrangement.spacedBy(Space.sm)
-            ) {
-                DashStatCard("Today",     state.todaySpend,     Modifier.weight(1f))
-                DashStatCard("Yesterday", state.yesterdaySpend, Modifier.weight(1f))
-                DashStatCard("This Week", state.weekSpend,      Modifier.weight(1f))
+        // ── Capture health + unrecognized SMS (Phase 5) ───────────────────────
+        item(key = "capture_status") {
+            com.expensetracker.ui.capture.CaptureStatusSection(statusVm, onFixCapture, onUnrecognizedClick)
+        }
+
+        // ── Needs-review banner ───────────────────────────────────────────────
+        if (state.reviewCount > 0) {
+            item(key = "review_banner") {
+                ReviewBanner(count = state.reviewCount, onClick = onReviewClick)
             }
         }
 
         // ── Safe to spend + insights (Phase 6) ────────────────────────────────
-        if (state.tabMode == TabMode.EXPENSE) {
-            item(key = "salary_offer") { com.expensetracker.ui.insights.SalaryOfferCard(insightsVm) }
-            item(key = "plan") { com.expensetracker.ui.insights.PlanCard(insightsVm) }
-            item(key = "insights") { com.expensetracker.ui.insights.InsightCards(insightsVm) }
-        }
-
-        // ── Timeframe selector ────────────────────────────────────────────────
-        item(key = "timeframe") {
-            TimeframeSelector(
-                selected = state.timeframe,
-                onSelect = { vm.setTimeframe(it) }
-            )
-        }
+        item(key = "salary_offer") { com.expensetracker.ui.insights.SalaryOfferCard(insightsVm) }
+        item(key = "plan") { com.expensetracker.ui.insights.PlanCard(insightsVm) }
+        item(key = "insights") { com.expensetracker.ui.insights.InsightCards(insightsVm) }
 
         // ── Weekly bar chart ──────────────────────────────────────────────────
         item(key = "weekly_chart") {
@@ -226,32 +152,17 @@ fun DashboardScreen(
             )
         }
 
-        // ── Capture health + unrecognized SMS (Phase 5) ───────────────────────
-        item(key = "capture_status") {
-            com.expensetracker.ui.capture.CaptureStatusSection(statusVm, onFixCapture, onUnrecognizedClick)
-        }
-
-        // ── Needs-review banner ───────────────────────────────────────────────
-        if (state.tabMode == TabMode.EXPENSE && state.reviewCount > 0) {
-            item(key = "review_banner") {
-                ReviewBanner(count = state.reviewCount, onClick = onReviewClick)
-            }
-        }
-
         // ── Monthly commitments (Phase 4) ─────────────────────────────────────
-        if (state.tabMode == TabMode.EXPENSE) {
-            item(key = "commitments") {
-                com.expensetracker.ui.recurring.CommitmentsSection(recurringVm, onSeeAll = onRecurringClick)
-            }
+        item(key = "commitments") {
+            com.expensetracker.ui.recurring.CommitmentsSection(recurringVm, onSeeAll = onRecurringClick)
         }
 
         // ── Account balances (Phase 5) ────────────────────────────────────────
-        if (state.tabMode == TabMode.EXPENSE) {
-            item(key = "accounts") { com.expensetracker.ui.capture.AccountsCard(statusVm) }
-        }
+        item(key = "accounts") { com.expensetracker.ui.capture.AccountsCard(statusVm) }
 
         // ── Budget bars ───────────────────────────────────────────────────────
-        if (state.tabMode == TabMode.EXPENSE && state.budgets.isNotEmpty()) {
+        // Budgets are monthly limits, so they only make sense against a month.
+        if (state.period.unit == PeriodUnit.MONTH && state.budgets.isNotEmpty()) {
             item(key = "budgets_header") {
                 DashSectionHeader(
                     title    = "Budgets",
@@ -277,7 +188,7 @@ fun DashboardScreen(
         }
 
         // ── Top categories ────────────────────────────────────────────────────
-        if (state.tabMode == TabMode.EXPENSE && state.categorySpend.isNotEmpty()) {
+        if (state.categorySpend.isNotEmpty()) {
             item(key = "categories_header") {
                 DashSectionHeader(
                     title    = "Top Categories",
@@ -297,18 +208,18 @@ fun DashboardScreen(
             item(key = "empty_home") {
                 com.expensetracker.ui.common.EmptyState(
                     icon  = Icons.Filled.Sms,
-                    title = if (state.tabMode == TabMode.EXPENSE) "No spends here yet" else "No income here yet",
-                    body  = "Bank and UPI messages on this phone are read here, on the phone — nothing is uploaded. " +
-                            "Add a cash spend with +.",
-                    actionLabel = "How capture works",
-                    onAction = onFixCapture
+                    title = if (state.hasAnyTransactions) "Nothing in this ${state.period.unit.label.lowercase()}" else "No spends here yet",
+                    body  = if (state.hasAnyTransactions) "Swipe the graph to see another ${state.period.unit.label.lowercase()}."
+                            else "Bank and UPI messages on this phone are read here, on the phone — nothing is uploaded. Add a cash spend with +.",
+                    actionLabel = if (state.hasAnyTransactions) null else "How capture works",
+                    onAction = if (state.hasAnyTransactions) null else onFixCapture
                 )
             }
         }
         if (state.recentTransactions.isNotEmpty()) {
             item(key = "recent_header") {
                 DashSectionHeader(
-                    title    = if (state.tabMode == TabMode.EXPENSE) "Recent Expenses" else "Recent Income",
+                    title    = "Recent transactions",
                     modifier = Modifier.padding(
                         start = Space.lg, top = Space.xl, bottom = Space.xs
                     )
@@ -334,85 +245,6 @@ fun DashboardScreen(
                     avatarKey         = tx.merchantKey
                 )
             }
-        }
-    }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-//  Bank filter chip
-// ─────────────────────────────────────────────────────────────────────────────
-
-@Composable
-private fun BankFilterChip(
-    label: String,
-    isAll: Boolean,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val bg: Brush = when {
-        selected && isAll -> Brush.linearGradient(
-            listOf(BrandViolet.copy(alpha = 0.20f), BrandCoral.copy(alpha = 0.20f))
-        )
-        selected -> Brush.linearGradient(
-            listOf(BrandViolet.copy(alpha = 0.20f), BrandIndigo.copy(alpha = 0.15f))
-        )
-        else -> Brush.linearGradient(
-            listOf(
-                MaterialTheme.colorScheme.surfaceVariant,
-                MaterialTheme.colorScheme.surfaceVariant
-            )
-        )
-    }
-    Box(
-        modifier = Modifier
-            .clip(RupeeShape.pill)
-            .background(bg)
-            .then(
-                if (selected) Modifier.border(0.5.dp, BrandViolet, RupeeShape.pill)
-                else Modifier
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = Space.md, vertical = Space.xs),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text  = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = if (selected) BrandViolet
-                    else MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-//  Stat card (Today / Yesterday / This Week)
-// ─────────────────────────────────────────────────────────────────────────────
-
-@Composable
-private fun DashStatCard(label: String, amount: Long, modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier
-            .height(Size.statCardHeight)
-            .clip(RupeeShape.md)
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .border(0.5.dp, MaterialTheme.colorScheme.outline, RupeeShape.md)
-            .padding(horizontal = Space.md, vertical = Space.sm),
-        contentAlignment = Alignment.CenterStart
-    ) {
-        Column {
-            Text(
-                text     = label,
-                style    = MaterialTheme.typography.labelSmall,
-                color    = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
-            )
-            Spacer(Modifier.height(Space.xxs))
-            Text(
-                text     = FormatUtils.formatInrCompact(amount),
-                style    = MaterialTheme.typography.titleMedium,
-                color    = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1
-            )
         }
     }
 }
@@ -593,14 +425,16 @@ private fun ReviewBanner(count: Int, onClick: () -> Unit) {
         )
     }
 
+    val press = remember { MutableInteractionSource() }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = Space.lg, vertical = Space.xs)
+            .pressScale(press)
             .clip(RupeeShape.lg)
             .background(bannerBg)
             .border(0.5.dp, BrandCoral.copy(alpha = 0.55f), RupeeShape.lg)
-            .clickable(onClick = onClick)
+            .clickable(interactionSource = press, indication = LocalIndication.current, onClick = onClick)
             .padding(Space.md),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Space.md)

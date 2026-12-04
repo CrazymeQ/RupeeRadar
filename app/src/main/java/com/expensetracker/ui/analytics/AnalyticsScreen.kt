@@ -51,7 +51,7 @@ fun AnalyticsScreen(
 
     LazyColumn(
         modifier       = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 24.dp)
+        contentPadding = PaddingValues(bottom = 96.dp)
     ) {
         // ── Timeframe selector ────────────────────────────────────────────────
         item(key = "timeframe_selector") {

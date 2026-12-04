@@ -71,3 +71,10 @@ Spec: `docs/IMPROVEMENTS_SPEC.md`. One phase per session; tick it and add 3–6 
 - Layout: whole weekday column is tappable; long names end in "…"; headline amount shrinks to fit (`FitText`); tabular digits; at font scale ≥ 1.5 row amounts move under the name; type badges sit beside the category; income/spend colours match between Home and Transactions.
 - Stress screen (debug builds only): `adb shell am start -n com.expensetracker.debug/com.expensetracker.debug.UiLabActivity --es data worst --ef font 2.0` — invented data, no database access.
 - Known: an 8-digit amount plus a badge shrinks the Home row's category to "…". Real screens not reviewed by eye (app lock). Instrumented tests not re-run (UI-only change).
+
+## UI work after the phases (2026-12-04)
+- Polish round: Home order, press feedback, bigger touch targets, muted swipe background until it will act, keypad haptics.
+- Home, first page-by-page review (see `UI_REQUIREMENTS.md`): removed header, income switch, bank buttons and stat cards;
+  Day/Week/Month category ring with swipe and arrows; double tap opens the matching transactions; Back keeps Home as left.
+- Verified by JVM tests and a build. Ring gestures were checked on the phone before the swipe direction was reversed;
+  later changes (reversal, drill-down, Back fix) are left to the owner to test. On-device tests and release build not rerun.

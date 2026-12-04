@@ -8,4 +8,5 @@ object Motion {
     const val SCREEN_IN_MS = 200
     const val SCREEN_OUT_MS = 120
     const val VALUE_MS = 250
+    const val PRESS_MS = 120
 }

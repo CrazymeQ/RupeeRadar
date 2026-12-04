@@ -64,8 +64,11 @@ fun SwipeRow(
         },
         backgroundContent = {
             val dir = state.dismissDirection
-            val (bg, fg) = when (dir) {
-                SwipeToDismissBoxValue.EndToStart -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
+            // Muted until releasing would act; then the action's colour, on the same frame as the haptic.
+            val armed = state.targetValue != SwipeToDismissBoxValue.Settled
+            val (bg, fg) = when {
+                !armed -> MaterialTheme.colorScheme.surfaceVariant to MaterialTheme.colorScheme.onSurfaceVariant
+                dir == SwipeToDismissBoxValue.EndToStart -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
                 else -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
             }
             Row(Modifier.fillMaxSize().background(bg).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically,

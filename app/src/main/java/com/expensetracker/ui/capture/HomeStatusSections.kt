@@ -1,6 +1,15 @@
 package com.expensetracker.ui.capture
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MarkEmailUnread
@@ -15,7 +24,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.expensetracker.capture.CaptureHealth
 import com.expensetracker.ui.theme.SemDanger
-import com.expensetracker.ui.theme.SemWarningSoft
 import com.expensetracker.ui.theme.Space
 import com.expensetracker.ui.util.FormatUtils
 
@@ -26,20 +34,27 @@ fun CaptureStatusSection(vm: HomeStatusViewModel, onFix: () -> Unit, onOpenUnrec
     val issues by vm.issues.collectAsState()
     val unrec by vm.unrecognized.collectAsState()
     if (issues.isEmpty() && unrec == 0) return
-    Column(Modifier.padding(horizontal = Space.lg, vertical = Space.xs), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-        if (issues.isNotEmpty()) Surface(shape = RoundedCornerShape(12.dp), color = SemWarningSoft, onClick = onFix, modifier = Modifier.fillMaxWidth()) {
-            Row(Modifier.padding(Space.md), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Warning, null, tint = SemDanger, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(Space.sm))
-                Column(Modifier.weight(1f)) {
-                    issues.forEach { Text(CaptureHealth.message(it), style = MaterialTheme.typography.bodySmall) }
-                }
-                Text("Fix", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-            }
-        }
-        if (unrec > 0) AssistChip(onClick = onOpenUnrecognized,
-            label = { Text("$unrec bank SMS couldn't be read — help the app") },
-            leadingIcon = { Icon(Icons.Filled.MarkEmailUnread, null, Modifier.size(18.dp)) })
+    // Deliberately small (docs/UI_REQUIREMENTS.md): short labels, details live on the next screen.
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Space.lg),
+        horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+        if (issues.isNotEmpty()) StatusLink(Icons.Filled.Warning, SemDanger, "Capture needs fixing",
+            issues.joinToString(" ") { CaptureHealth.message(it) }, onFix)
+        if (unrec > 0) StatusLink(Icons.Filled.MarkEmailUnread, MaterialTheme.colorScheme.onSurfaceVariant,
+            "$unrec unread SMS", "$unrec bank SMS couldn't be read. Help the app.", onOpenUnrecognized)
+    }
+}
+
+@Composable
+private fun StatusLink(icon: ImageVector, tint: Color, label: String, description: String, onClick: () -> Unit) {
+    Row(
+        Modifier.clip(RoundedCornerShape(50)).clickable(role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = description }
+            .heightIn(min = 40.dp).padding(horizontal = Space.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(14.dp))
+        Spacer(Modifier.width(Space.xs))
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
     }
 }
 

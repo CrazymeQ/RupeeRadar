@@ -9,9 +9,9 @@ import com.expensetracker.data.db.CategoryEntity
 import com.expensetracker.data.db.CategorySum
 import com.expensetracker.data.db.SpendView
 import com.expensetracker.data.db.TransactionEntity
-import com.expensetracker.data.db.isDebit
 import com.expensetracker.ui.util.FormatUtils
-import com.expensetracker.ui.util.Timeframe
+import com.expensetracker.ui.util.HomePeriod
+import com.expensetracker.ui.util.PeriodUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -20,28 +20,23 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
-enum class TabMode { EXPENSE, INCOME }
-
-enum class BankFilter(val label: String) {
-    ALL("All"), HDFC("HDFC"), ICICI("ICICI"), SBI("SBI"), OTHERS("Others")
-}
-
 data class WeekDay(val label: String, val spendPaise: Long, val isToday: Boolean)
 
 data class DashboardUiState(
-    val timeframe: Timeframe                        = Timeframe.ThisMonth,
-    val tabMode: TabMode                            = TabMode.EXPENSE,
-    val bankFilter: BankFilter                      = BankFilter.ALL,
-    // Summary stats (always for current day/week, independent of timeframe)
-    val todaySpend: Long                            = 0L,      // paise
-    val yesterdaySpend: Long                        = 0L,
-    val weekSpend: Long                             = 0L,
+    val period: HomePeriod                          = HomePeriod(),
+    /** Dates of [period], e.g. "Fri, 4 Dec". */
+    val periodLabel: String                         = "",
+    /** Spends counted in [totalSpend]. */
+    val spendCount: Int                             = 0,
+    val hasAnyTransactions: Boolean                 = false,
     val weekDays: List<WeekDay>                     = emptyList(),
     val weekOffset: Int                             = 0,      // 0 = this week, -1 = last week, …
     val weekLabel: String                           = "This Week",
     // Main content (filtered by timeframe)
     val totalSpend: Long                            = 0L,      // paise, net of refunds
     val totalIncome: Long                           = 0L,
+    /** Spend in [period] that has no category yet. */
+    val uncategorisedSpend: Long                    = 0L,
     val reviewCount: Int                            = 0,
     /** Top categories, rolled up to parents (Phase 6). */
     val categorySpend: List<CategorySum>            = emptyList(),
@@ -53,41 +48,31 @@ data class DashboardUiState(
     val isLoading: Boolean                          = true
 )
 
-/**
- * DTO for the 4 filter/control parameters that drive the dashboard.
- * Used as the combined value emitted by the filter StateFlows.
- */
+/** The controls Home's content depends on. */
 private data class FilterParams(
-    val timeframe: Timeframe,
-    val tabMode: TabMode,
-    val bankFilter: BankFilter,
+    val period: HomePeriod,
     val weekOffset: Int,
     /** Month start day: only here so ranges recompute when it changes. */
-    val cycleDay: Int = 1
+    val cycleDay: Int
 )
 
 class DashboardViewModel(app: Application) : AndroidViewModel(app) {
 
     private val container = (app as ExpenseApp).container
 
-    private val _timeframe   = MutableStateFlow<Timeframe>(Timeframe.ThisMonth)
-    private val _tabMode     = MutableStateFlow(TabMode.EXPENSE)
-    private val _bankFilter  = MutableStateFlow(BankFilter.ALL)
-    private val _weekOffset  = MutableStateFlow(0)           // 0 = current week
+    private val prefs = app.getSharedPreferences("home_prefs", android.content.Context.MODE_PRIVATE)
 
-    /**
-     * Stable stream of the current filter/control parameters.
-     * Re-emits whenever any of the 4 MutableStateFlows changes.
-     */
+    /** The chosen unit is remembered; the position always starts at the current period. */
+    private val _period = MutableStateFlow(HomePeriod(
+        PeriodUnit.entries.firstOrNull { it.name == prefs.getString("unit", null) } ?: PeriodUnit.MONTH
+    ))
+    private val _weekOffset  = MutableStateFlow(0)           // chart: 0 = current week
+
     private val _params: StateFlow<FilterParams> = combine(
-        _timeframe, _tabMode, _bankFilter, _weekOffset, com.expensetracker.data.cycle.MonthCycle.startDay
-    ) { tf, t, b, wo, cd -> FilterParams(tf, t, b, wo, cd) }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, FilterParams(
-            timeframe   = Timeframe.ThisMonth,
-            tabMode     = TabMode.EXPENSE,
-            bankFilter  = BankFilter.ALL,
-            weekOffset  = 0
-        ))
+        _period, _weekOffset, com.expensetracker.data.cycle.MonthCycle.startDay
+    ) { p, wo, cd -> FilterParams(p, wo, cd) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly,
+            FilterParams(_period.value, 0, com.expensetracker.data.cycle.MonthCycle.startDay.value))
 
     /** Snapshot of the data flows, before the review count is joined in. */
     private data class Inputs(
@@ -113,21 +98,16 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
             val params = input.params
 
             // ── Date ranges ──────────────────────────────────────────────────
-            val (tfFrom, tfTo)               = params.timeframe.toRange()
-            val (todayFrom, todayTo)         = Timeframe.Today.toRange()
-            val (ystFrom, ystTo)             = Timeframe.Yesterday.toRange()
-            val (thisWeekFrom, thisWeekTo)   = Timeframe.ThisWeek.toRange()
+            val now = System.currentTimeMillis()
+            val (from, to) = params.period.range(now, params.cycleDay)
             val (chartWeekFrom, chartWeekTo) = weekRangeForOffset(params.weekOffset)
 
-            // ── Countable rows (spend_view) for the selected bank ────────────
-            val bankRows  = input.spendRows.filter { matchesBank(it.rawSender, params.bankFilter) }
-            val spendRows = bankRows.filter { it.kind == SpendView.KIND_SPEND }
-            fun spendIn(from: Long, to: Long) =
-                spendRows.filter { it.occurredAt in from..to }.sumOf { it.amountPaise }
-
-            val tfRows    = bankRows.filter { it.occurredAt in tfFrom..tfTo }
-            val rawCat    = tfRows
-                .filter { it.kind == SpendView.KIND_SPEND && it.categoryId != null }
+            // ── Countable rows (spend_view) ──────────────────────────────────
+            val spendRows = input.spendRows.filter { it.kind == SpendView.KIND_SPEND }
+            val inPeriod  = input.spendRows.filter { it.occurredAt in from..to }
+            val spent     = inPeriod.filter { it.kind == SpendView.KIND_SPEND }
+            val rawCat    = spent
+                .filter { it.categoryId != null }
                 .groupBy { it.categoryId!! }
                 .mapValues { (_, rows) -> rows.sumOf { it.amountPaise } }
             val catSpend  = com.expensetracker.data.organize.CategoryTree.rollUp(rawCat.mapKeys { it.key as Long? }, com.expensetracker.data.organize.CategoryTree.parentMap(input.categories))
@@ -137,23 +117,21 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
 
             // ── Recent list (ledger rows, not totals) ────────────────────────
             val recent = input.allTxs
-                .filter { it.parentId == null && it.occurredAt in tfFrom..tfTo && matchesBank(it.rawSender, params.bankFilter) }
-                .filter { if (params.tabMode == TabMode.EXPENSE) it.isDebit else !it.isDebit }
+                .filter { it.parentId == null && it.occurredAt in from..to }
                 .sortedByDescending { it.occurredAt }
                 .take(15)
 
             DashboardUiState(
-                timeframe          = params.timeframe,
-                tabMode            = params.tabMode,
-                bankFilter         = params.bankFilter,
-                todaySpend         = spendIn(todayFrom, todayTo),
-                yesterdaySpend     = spendIn(ystFrom, ystTo),
-                weekSpend          = spendIn(thisWeekFrom, thisWeekTo),
+                period             = params.period,
+                periodLabel        = params.period.label(now, params.cycleDay),
+                spendCount         = spent.filter { it.amountPaise > 0 }.distinctBy { it.id }.size,
+                hasAnyTransactions = input.allTxs.isNotEmpty(),
                 weekDays           = buildWeekDays(spendRows, chartWeekFrom),
                 weekOffset         = params.weekOffset,
                 weekLabel          = weekLabelForOffset(params.weekOffset, chartWeekFrom, chartWeekTo),
-                totalSpend         = tfRows.filter { it.kind == SpendView.KIND_SPEND }.sumOf { it.amountPaise },
-                totalIncome        = tfRows.filter { it.kind == SpendView.KIND_INCOME }.sumOf { it.amountPaise },
+                totalSpend         = spent.sumOf { it.amountPaise },
+                uncategorisedSpend = spent.filter { it.categoryId == null }.sumOf { it.amountPaise },
+                totalIncome        = inPeriod.filter { it.kind == SpendView.KIND_INCOME }.sumOf { it.amountPaise },
                 reviewCount        = reviewCount,
                 categorySpend      = catSpend,
                 rawCategorySpend   = rawCat,
@@ -163,11 +141,28 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
                 isLoading          = false
             )
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DashboardUiState())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DashboardUiState(period = _period.value))
 
-    fun setTimeframe(tf: Timeframe)   { _timeframe.value = tf }
-    fun setTabMode(mode: TabMode)     { _tabMode.value = mode }
-    fun setBankFilter(f: BankFilter)  { _bankFilter.value = f }
+    /** The chosen period, updated the instant it changes (the totals follow). */
+    val period: StateFlow<HomePeriod> get() = _period
+
+    /** Category picked on the ring. Held here so it is still picked after visiting another screen. */
+    private val _picked = MutableStateFlow<Long?>(null)
+    val picked: StateFlow<Long?> get() = _picked
+    fun pick(key: Long?) { _picked.value = key }
+
+    fun setUnit(unit: PeriodUnit) {
+        if (unit == _period.value.unit) return
+        prefs.edit().putString("unit", unit.name).apply()
+        _picked.value = null
+        _period.value = HomePeriod(unit)
+    }
+    /** -1 = previous period, +1 = next. */
+    fun shiftPeriod(delta: Int) {
+        val next = _period.value.shift(delta)
+        if (next != _period.value) _picked.value = null // a pick belongs to the period it was made in
+        _period.value = next
+    }
     fun previousChartWeek()           { _weekOffset.value -= 1 }
     fun nextChartWeek()               { if (_weekOffset.value < 0) _weekOffset.value += 1 }
 
@@ -195,18 +190,6 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
         0    -> "This Week"
         -1   -> "Last Week"
         else -> "${FormatUtils.formatShortDate(from)} – ${FormatUtils.formatShortDate(to)}"
-    }
-
-    private fun matchesBank(sender: String?, filter: BankFilter): Boolean {
-        if (filter == BankFilter.ALL) return true
-        val s = (sender ?: "").uppercase()
-        return when (filter) {
-            BankFilter.ALL    -> true
-            BankFilter.HDFC   -> s.contains("HDFC")
-            BankFilter.ICICI  -> s.contains("ICICI")
-            BankFilter.SBI    -> s.contains("SBI")
-            BankFilter.OTHERS -> !s.contains("HDFC") && !s.contains("ICICI") && !s.contains("SBI")
-        }
     }
 
     /** Mon–Sun spend for the chart week starting at [weekStart] (midnight Monday). */

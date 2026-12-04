@@ -30,6 +30,12 @@ fun SettingsScreen(
     val driveState      by vm.driveBackupState.collectAsState()
     val context         = LocalContext.current
     var showWipeDialog   by remember { mutableStateOf(false) }
+    val cycleDay         by com.expensetracker.data.cycle.MonthCycle.startDay.collectAsState()
+    var monthDialog      by remember { mutableStateOf(false) }
+    val salary           by vm.salary.collectAsState()
+    val reportOn         by vm.reportCard.collectAsState()
+    val reportLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted -> vm.setReportCard(granted) }
     val canUseBiometrics = remember { BiometricHelper.canAuthenticate(context) }
 
     val smsPermissionLauncher = rememberLauncherForActivityResult(
@@ -80,6 +86,30 @@ fun SettingsScreen(
                 title   = "Monthly Budgets",
                 summary = if (state.budgets.isEmpty()) "No budgets set" else "${state.budgets.size} budgets",
                 onClick = { onNavigate(AppDestination.BudgetList) }
+            )
+        }
+
+        item {
+            SettingsItem(
+                icon    = Icons.Filled.EventRepeat,
+                title   = "Usual salary day",
+                summary = "Month starts on the " + com.expensetracker.data.cycle.MonthCycle.dayLabel(cycleDay) +
+                    (salary?.let { if (it.suggestedStartDay != cycleDay) " · suggested: ${it.suggestedStartDay}" else "" } ?: ""),
+                onClick = { vm.loadSalary(); monthDialog = true }
+            )
+        }
+        item {
+            SettingsToggle(
+                icon    = Icons.Filled.Assessment,
+                title   = "Monthly report card",
+                summary = "A notification with last month's summary when a new month starts",
+                checked = reportOn,
+                onCheckedChange = { on ->
+                    if (on && android.os.Build.VERSION.SDK_INT >= 33 &&
+                        !com.expensetracker.data.recurring.ReminderNotifier.canNotify(context))
+                        reportLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    else vm.setReportCard(on)
+                }
             )
         }
 
@@ -236,6 +266,10 @@ fun SettingsScreen(
         }
     }
 
+
+    if (monthDialog) MonthStartDialog(cycleDay, salary,
+        onPick = { com.expensetracker.data.cycle.MonthCycle.set(context, it); monthDialog = false },
+        onDismiss = { monthDialog = false })
 
     if (showWipeDialog) {
         AlertDialog(

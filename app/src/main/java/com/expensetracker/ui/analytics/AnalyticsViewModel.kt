@@ -33,8 +33,9 @@ class AnalyticsViewModel(app: Application) : AndroidViewModel(app) {
 
     val uiState: StateFlow<AnalyticsUiState> = combine(
         _timeframe,
-        container.categoryRepository.observeAll()
-    ) { timeframe, cats -> timeframe to cats }
+        container.categoryRepository.observeAll(),
+        com.expensetracker.data.cycle.MonthCycle.startDay
+    ) { timeframe, cats, _ -> timeframe to cats }
         .transformLatest { (timeframe, cats) ->
             val (from, to) = timeframe.toRange()
             emit(AnalyticsUiState(timeframe = timeframe, categories = cats))

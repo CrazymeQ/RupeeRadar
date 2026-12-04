@@ -44,6 +44,7 @@ fun DashboardScreen(
     onUnrecognizedClick: () -> Unit,
     vm: DashboardViewModel = viewModel(),
     statusVm: com.expensetracker.ui.capture.HomeStatusViewModel = viewModel(),
+    insightsVm: com.expensetracker.ui.insights.InsightsViewModel = viewModel(),
     recurringVm: com.expensetracker.ui.recurring.RecurringViewModel = viewModel()
 ) {
     val state   by vm.uiState.collectAsState()
@@ -56,11 +57,10 @@ fun DashboardScreen(
         return
     }
 
-    val monthProgress = remember {
-        val cal = Calendar.getInstance()
-        cal.get(Calendar.DAY_OF_MONTH).toFloat() /
-            cal.getActualMaximum(Calendar.DAY_OF_MONTH).toFloat()
-    }
+    // Share of the user's month gone (cycle from their salary day). UI fraction, not money.
+    val cycleDay by com.expensetracker.data.cycle.MonthCycle.startDay.collectAsState()
+    val cycle = remember(cycleDay) { com.expensetracker.data.cycle.MonthCycle.current() }
+    val monthProgress = cycle.dayIndex(System.currentTimeMillis()).toFloat() / cycle.lengthDays
     var highlightedDay by remember { mutableStateOf<WeekDay?>(null) }
 
     LazyColumn(
@@ -167,7 +167,10 @@ fun DashboardScreen(
             val heroAmt   = if (isExpense) state.totalSpend else state.totalIncome
             val txCount   = state.recentTransactions.size
             HeroCard(
-                eyebrow       = "${state.timeframe.label.uppercase()} · ${if (isExpense) "TOTAL SPENT" else "TOTAL INCOME"}",
+                eyebrow       = "${state.timeframe.label.uppercase()}" +
+                    (if (cycleDay != 1 && state.timeframe == Timeframe.ThisMonth)
+                        " (${FormatUtils.formatShortDate(cycle.start)} – ${FormatUtils.formatShortDate(cycle.end)})".uppercase() else "") +
+                    " · ${if (isExpense) "TOTAL SPENT" else "TOTAL INCOME"}",
                 amountInr     = FormatUtils.formatInr(heroAmt),
                 subtitle      = "across $txCount transaction${if (txCount != 1) "s" else ""}",
                 monthProgress = if (state.timeframe == Timeframe.ThisMonth) monthProgress else null,
@@ -187,6 +190,13 @@ fun DashboardScreen(
                 DashStatCard("Yesterday", state.yesterdaySpend, Modifier.weight(1f))
                 DashStatCard("This Week", state.weekSpend,      Modifier.weight(1f))
             }
+        }
+
+        // ── Safe to spend + insights (Phase 6) ────────────────────────────────
+        if (state.tabMode == TabMode.EXPENSE) {
+            item(key = "salary_offer") { com.expensetracker.ui.insights.SalaryOfferCard(insightsVm) }
+            item(key = "plan") { com.expensetracker.ui.insights.PlanCard(insightsVm) }
+            item(key = "insights") { com.expensetracker.ui.insights.InsightCards(insightsVm) }
         }
 
         // ── Timeframe selector ────────────────────────────────────────────────

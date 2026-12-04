@@ -45,6 +45,30 @@ sealed class BackupUiState {
 
 class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
+    // ── Phase 6: month start + report card ───────────────────────────────────
+    private val _salary = kotlinx.coroutines.flow.MutableStateFlow<com.expensetracker.data.cycle.SalaryDetector.Salary?>(null)
+    val salary: kotlinx.coroutines.flow.StateFlow<com.expensetracker.data.cycle.SalaryDetector.Salary?> = _salary
+    private val _reportCard = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val reportCard: kotlinx.coroutines.flow.StateFlow<Boolean> = _reportCard
+
+    fun loadSalary() = viewModelScope.launch {
+        _salary.value = runCatching { (getApplication<Application>() as ExpenseApp).container.insightService.salary() }.getOrNull()
+    }
+
+    fun setReportCard(on: Boolean) {
+        (getApplication<Application>() as ExpenseApp).container.reportCardSender.enabled = on
+        refreshReportCard()
+    }
+
+    /** On only if enabled (default) and notifications are allowed. */
+    private fun refreshReportCard() {
+        val ctx = getApplication<Application>()
+        _reportCard.value = (ctx as ExpenseApp).container.reportCardSender.enabled &&
+            com.expensetracker.data.recurring.ReminderNotifier.canNotify(ctx)
+    }
+
+    init { refreshReportCard(); loadSalary() }
+
     private val container = (app as ExpenseApp).container
     private val context   = app.applicationContext
 

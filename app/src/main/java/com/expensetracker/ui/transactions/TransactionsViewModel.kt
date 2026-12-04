@@ -63,8 +63,8 @@ class TransactionsViewModel(app: Application) : AndroidViewModel(app) {
                               val f: com.expensetracker.data.filter.TxFilter)
 
     val uiState: StateFlow<TransactionsUiState> = combine(
-        _timeframe, _filterCat, _selectedIds, _txFilter
-    ) { timeframe, filterCat, selected, f ->
+        _timeframe, _filterCat, _selectedIds, _txFilter, com.expensetracker.data.cycle.MonthCycle.startDay
+    ) { timeframe, filterCat, selected, f, _ ->
         Params(timeframe, filterCat, selected, f)
     }.flatMapLatest { (timeframe, filterCat, selected, f) ->
         val (from, to) = if (f.hasDateRange) (f.fromMs ?: 0L) to (f.toMs ?: Long.MAX_VALUE) else timeframe.toRange()

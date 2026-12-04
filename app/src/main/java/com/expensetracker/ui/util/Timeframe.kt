@@ -36,7 +36,8 @@ sealed class Timeframe {
                 cal.startOfDay(); val from = cal.timeInMillis
                 Calendar.getInstance().apply { endOfDay() }.let { from to it.timeInMillis }
             }
-            is ThisMonth -> MonthRange.of().let { it.start to it.end }
+            // The user's month (starts on their salary day; 1 = calendar month).
+            is ThisMonth -> com.expensetracker.data.cycle.MonthCycle.current().let { it.start to it.end }
             is ThisYear -> {
                 cal.set(Calendar.MONTH, Calendar.JANUARY)
                 cal.set(Calendar.DAY_OF_MONTH, 1)

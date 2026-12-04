@@ -42,7 +42,11 @@ import java.io.File
 import java.io.FileWriter
 
 @Composable
-fun AnalyticsScreen(vm: AnalyticsViewModel = viewModel()) {
+fun AnalyticsScreen(
+    vm: AnalyticsViewModel = viewModel(),
+    extras: AnalyticsExtrasViewModel = viewModel(),
+    insightsVm: com.expensetracker.ui.insights.InsightsViewModel = viewModel()
+) {
     val state   by vm.uiState.collectAsState()
     val context = LocalContext.current
     val catById = state.categories.associateBy { it.id }
@@ -99,6 +103,11 @@ fun AnalyticsScreen(vm: AnalyticsViewModel = viewModel()) {
                 }
             }
         }
+
+        // ── Phase 6: insights, calendar, comparison ──────────────────────────
+        item(key = "insights") { com.expensetracker.ui.insights.InsightCards(insightsVm, "Insights this month") }
+        item(key = "heatmap") { SpendHeatmap(extras) }
+        item(key = "compare") { PeriodComparison(extras, catById) }
 
         // ── Daily trend line chart ─────────────────────────────────────────────
         item(key = "trend_chart") {

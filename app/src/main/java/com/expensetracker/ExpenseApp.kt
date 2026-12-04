@@ -23,6 +23,7 @@ class ExpenseApp : Application() {
     override fun onCreate() {
         super.onCreate()
         AppLog.init(BuildConfig.DEBUG)
+        com.expensetracker.data.cycle.MonthCycle.init(this)
 
         container = AppContainer(this)
 

@@ -58,7 +58,9 @@ private data class FilterParams(
     val timeframe: Timeframe,
     val tabMode: TabMode,
     val bankFilter: BankFilter,
-    val weekOffset: Int
+    val weekOffset: Int,
+    /** Month start day: only here so ranges recompute when it changes. */
+    val cycleDay: Int = 1
 )
 
 class DashboardViewModel(app: Application) : AndroidViewModel(app) {
@@ -75,8 +77,8 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
      * Re-emits whenever any of the 4 MutableStateFlows changes.
      */
     private val _params: StateFlow<FilterParams> = combine(
-        _timeframe, _tabMode, _bankFilter, _weekOffset
-    ) { tf, t, b, wo -> FilterParams(tf, t, b, wo) }
+        _timeframe, _tabMode, _bankFilter, _weekOffset, com.expensetracker.data.cycle.MonthCycle.startDay
+    ) { tf, t, b, wo, cd -> FilterParams(tf, t, b, wo, cd) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, FilterParams(
             timeframe   = Timeframe.ThisMonth,
             tabMode     = TabMode.EXPENSE,

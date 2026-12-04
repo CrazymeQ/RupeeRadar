@@ -21,6 +21,7 @@ class RecurringWorker(context: Context, params: WorkerParameters) : CoroutineWor
         service.detectIfDue()
         (applicationContext as ExpenseApp).container.unrecognizedInbox.cleanup()
         if (service.remindersEnabled) ReminderNotifier.show(applicationContext, service.takeDueReminders())
+        (applicationContext as ExpenseApp).container.reportCardSender.sendIfDue()
         Result.success()
     } catch (e: Exception) {
         AppLog.e("RecurringWorker", "failed", e)

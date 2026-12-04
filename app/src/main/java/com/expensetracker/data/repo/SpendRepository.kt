@@ -15,6 +15,8 @@ class SpendRepository(private val dao: SpendDao) {
 
     fun observeRows(from: Long, to: Long): Flow<List<SpendView>> = dao.observeRows(from, to)
 
+    suspend fun rows(from: Long, to: Long): List<SpendView> = dao.rows(from, to)
+
     suspend fun totalSpend(from: Long, to: Long): Long = dao.total(SpendView.KIND_SPEND, from, to)
 
     suspend fun totalIncome(from: Long, to: Long): Long = dao.total(SpendView.KIND_INCOME, from, to)

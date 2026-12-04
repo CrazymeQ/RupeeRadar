@@ -90,6 +90,11 @@ class AppContainer(private val context: Context) {
     /** Phase 5: named Transactions filters. */
     val savedFilters by lazy { com.expensetracker.data.filter.SavedFilterStore(context) }
 
+    /** Phase 6: safe-to-spend, forecast, insight cards, monthly report card. */
+    val insightService by lazy { com.expensetracker.data.insights.InsightService(
+        spendRepository, budgetRepository, categoryRepository, transactionRepository, recurringRepository, recurringService) }
+    val reportCardSender by lazy { com.expensetracker.data.insights.ReportCardSender(context, insightService) }
+
     val balanceBackfill = com.expensetracker.data.usecase.BalanceBackfill(context, transactionRepository, accountRepository)
 
     /** Phase 5: Unrecognized SMS inbox + sender templates. */

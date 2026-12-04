@@ -15,6 +15,10 @@ interface SpendDao {
     @Query("SELECT * FROM spend_view WHERE occurred_at BETWEEN :from AND :to ORDER BY occurred_at DESC")
     fun observeRows(from: Long, to: Long): Flow<List<SpendView>>
 
+    /** One-shot version of [observeRows] (insights, widget, report card). */
+    @Query("SELECT * FROM spend_view WHERE occurred_at BETWEEN :from AND :to ORDER BY occurred_at DESC")
+    suspend fun rows(from: Long, to: Long): List<SpendView>
+
     @Query("""
         SELECT COALESCE(SUM(amount_paise), 0) FROM spend_view
         WHERE kind = :kind AND occurred_at BETWEEN :from AND :to

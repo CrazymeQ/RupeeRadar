@@ -26,6 +26,7 @@ import com.expensetracker.ui.dashboard.DashBudgetBar
 import com.expensetracker.ui.dashboard.DashCategorySpendRow
 import com.expensetracker.ui.dashboard.WeekDay
 import com.expensetracker.ui.theme.RupeeRadarTheme
+import com.expensetracker.ui.transactions.SwipeRow
 import com.expensetracker.ui.transactions.TxListItem
 import com.expensetracker.ui.util.FormatUtils
 
@@ -73,7 +74,14 @@ private fun Lab(startWorst: Boolean) {
     var bad by remember { mutableStateOf(startWorst) }
     val rows = if (bad) worst else demo
     val total = rows.sumOf { it.paise }
+    var swipeExcluded by remember { mutableStateOf(false) }
+    var swipes by remember { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize().systemBarsPadding()) {
+        SwipeRow(excluded = swipeExcluded, enabled = true, onDelete = {},
+            onToggleExclude = { swipeExcluded = !swipeExcluded; swipes++ }) {
+            Text("Swipe test: ${if (swipeExcluded) "EXCLUDED" else "INCLUDED"} (actions: $swipes)",
+                Modifier.fillMaxWidth().padding(24.dp))
+        }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             HeroCard(
                 eyebrow = "THIS MONTH · TOTAL SPENT", amountInr = FormatUtils.formatInr(total),

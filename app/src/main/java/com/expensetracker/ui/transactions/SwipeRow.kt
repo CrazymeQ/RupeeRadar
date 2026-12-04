@@ -33,10 +33,15 @@ fun SwipeRow(
     content: @Composable () -> Unit,
 ) {
     val view = LocalView.current
+    // The swipe state is created once per row and keeps its first callback, so read
+    // the actions through updated state. Otherwise a second swipe repeats the first
+    // ("exclude" again) instead of toggling back.
+    val delete by rememberUpdatedState(onDelete)
+    val toggleExclude by rememberUpdatedState(onToggleExclude)
     val state = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
         when (v) {
-            SwipeToDismissBoxValue.EndToStart -> onDelete()
-            SwipeToDismissBoxValue.StartToEnd -> onToggleExclude()
+            SwipeToDismissBoxValue.EndToStart -> delete()
+            SwipeToDismissBoxValue.StartToEnd -> toggleExclude()
             SwipeToDismissBoxValue.Settled -> Unit
         }
         false   // always spring back

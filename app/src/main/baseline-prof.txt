@@ -1,0 +1,25 @@
+# Baseline profile (Phase 7): code ahead-of-time compiled at install, for a
+# faster cold start and a smooth first scroll of Home and Transactions.
+# AndroidX/Compose libraries ship their own profiles; these cover the app.
+HSPLcom/expensetracker/ExpenseApp;->**(**)**
+HSPLcom/expensetracker/MainActivity**;->**(**)**
+HSPLcom/expensetracker/di/AppContainer**;->**(**)**
+HSPLcom/expensetracker/data/cycle/**;->**(**)**
+HSPLcom/expensetracker/data/db/**;->**(**)**
+HSPLcom/expensetracker/data/repo/**;->**(**)**
+HSPLcom/expensetracker/data/insights/**;->**(**)**
+HSPLcom/expensetracker/money/**;->**(**)**
+HSPLcom/expensetracker/security/**;->**(**)**
+HSPLcom/expensetracker/ui/theme/**;->**(**)**
+HSPLcom/expensetracker/ui/nav/**;->**(**)**
+HSPLcom/expensetracker/ui/common/**;->**(**)**
+HSPLcom/expensetracker/ui/dashboard/**;->**(**)**
+HSPLcom/expensetracker/ui/insights/**;->**(**)**
+HSPLcom/expensetracker/ui/capture/**;->**(**)**
+HSPLcom/expensetracker/ui/transactions/**;->**(**)**
+HSPLcom/expensetracker/ui/util/**;->**(**)**
+HSPLcom/expensetracker/ui/settings/DisplayPrefs;->**(**)**
+Lcom/expensetracker/data/db/**;
+Lcom/expensetracker/ui/dashboard/**;
+Lcom/expensetracker/ui/transactions/**;
+Lcom/expensetracker/ui/common/**;

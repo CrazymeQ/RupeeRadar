@@ -98,9 +98,19 @@ private val LightColors = lightColorScheme(
 @Composable
 fun RupeeRadarTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    /** OLED option: true-black backgrounds in dark mode (Phase 7). */
+    pureBlack: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val colors = if (darkTheme) DarkColors else LightColors
+    val colors = when {
+        !darkTheme -> LightColors
+        pureBlack  -> DarkColors.copy(
+            background = Color.Black, surface = Color.Black, surfaceContainerLowest = Color.Black,
+            surfaceContainerLow = Color(0xFF0B0B0F), surfaceContainer = Color(0xFF111116),
+            surfaceVariant = Color(0xFF15151B),
+        )
+        else       -> DarkColors
+    }
     val view = LocalView.current
 
     if (!view.isInEditMode) {

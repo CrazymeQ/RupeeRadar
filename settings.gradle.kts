@@ -17,8 +17,6 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        // JitPack: required for MPAndroidChart only
-        maven { url = uri("https://jitpack.io") }
     }
 }
 

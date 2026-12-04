@@ -1,6 +1,5 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # Version catalog — single source of truth for all dependency versions.
-# §4 of the spec: Kotlin, Compose + Material 3, Room, MPAndroidChart,
 #   Coroutines + Flow, manual DI, Gradle Kotlin DSL.
 # Plus: Biometric, Security-Crypto (Keystore key wrapping), WorkManager
 #   (SMS backfill), and KSP (build-time only, not a runtime dep).
@@ -39,10 +38,12 @@ securityCrypto  = "1.1.0-alpha06"   # supports AES-GCM + Keystore on API 23+
 workManager     = "2.9.0"
 
 # Charts (only external lib, per §4)
-mpandroidchart  = "v3.1.0"
 
 # DocumentFile — SAF helper for Drive auto-backup (no internet needed)
 documentFile    = "1.0.1"
+
+# Installs the baseline profile on devices without Play (Phase 7); no internet
+profileInstaller = "1.3.1"
 
 # Testing
 junit           = "4.13.2"
@@ -52,6 +53,7 @@ espresso        = "3.6.1"
 # ─────────────────────────────────────────────────────────────────────────────
 
 [libraries]
+profileinstaller = { group = "androidx.profileinstaller", name = "profileinstaller", version.ref = "profileInstaller" }
 # ── Core AndroidX ──────────────────────────────────────────────────────────
 androidx-core-ktx                   = { group = "androidx.core",       name = "core-ktx",                    version.ref = "coreKtx" }
 androidx-lifecycle-runtime-ktx      = { group = "androidx.lifecycle",  name = "lifecycle-runtime-ktx",       version.ref = "lifecycle" }
@@ -98,8 +100,6 @@ navigation-compose = { group = "androidx.navigation", name = "navigation-compose
 # ── WorkManager (one-time SMS backfill on first launch only) ───────────────
 work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx", version.ref = "workManager" }
 
-# ── MPAndroidChart (only external lib, served from JitPack) ───────────────
-mpandroidchart = { group = "com.github.PhilJay", name = "MPAndroidChart", version.ref = "mpandroidchart" }
 
 # ── DocumentFile (SAF helper — Drive/folder backup without internet) ───────
 documentfile = { group = "androidx.documentfile", name = "documentfile", version.ref = "documentFile" }

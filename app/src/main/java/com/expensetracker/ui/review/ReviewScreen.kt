@@ -1,5 +1,6 @@
 package com.expensetracker.ui.review
 
+import androidx.compose.material.icons.filled.TaskAlt
 import com.expensetracker.data.db.TxnType
 import com.expensetracker.ui.common.CategoryChangeEffects
 import com.expensetracker.data.db.isDebit
@@ -57,12 +58,11 @@ fun ReviewScreen(
                     .padding(innerPadding),
                 contentAlignment = Alignment.Center
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("All caught up!", style = MaterialTheme.typography.headlineSmall)
-                    Spacer(Modifier.height(8.dp))
-                    Text("No transactions need review.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                com.expensetracker.ui.common.EmptyState(
+                    icon  = Icons.Filled.TaskAlt,
+                    title = "All caught up",
+                    body  = "Transactions the app isn't sure about land here. Pick a category once and it remembers that merchant next time."
+                )
             }
             return@Scaffold
         }

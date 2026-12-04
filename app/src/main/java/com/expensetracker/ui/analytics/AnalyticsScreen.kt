@@ -3,7 +3,6 @@ package com.expensetracker.ui.analytics
 import com.expensetracker.money.Money
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -19,26 +18,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.FileProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.expensetracker.data.db.CategoryEntity
 import com.expensetracker.data.db.CategorySum
-import com.expensetracker.data.db.DailySpend
 import com.expensetracker.ui.common.TimeframeSelector
 import com.expensetracker.ui.util.FormatUtils
-import com.github.mikephil.charting.charts.BarChart
-import com.github.mikephil.charting.charts.LineChart
-import com.github.mikephil.charting.charts.PieChart
-import com.github.mikephil.charting.components.XAxis
-import com.github.mikephil.charting.data.*
-import com.github.mikephil.charting.formatter.IndexAxisValueFormatter
-import com.github.mikephil.charting.highlight.Highlight
-import com.github.mikephil.charting.listener.OnChartValueSelectedListener
 import java.io.File
 import java.io.FileWriter
 
@@ -115,33 +103,39 @@ fun AnalyticsScreen(
             TextButton(onClick = onOpenTags, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Spend by tag (trips, events) ›") }
         }
 
-        // ── Daily trend line chart ─────────────────────────────────────────────
+        // ── Charts (Compose Canvas, Phase 7) ──────────────────────────────────
         item(key = "trend_chart") {
-            SectionTitle("Daily Spend Trend")
-            if (state.dailySpend.isEmpty()) {
-                EmptyChart("No spend data for ${state.timeframe.label}")
-            } else {
-                TrendLineChart(state.dailySpend)
+            val pts = state.dailySpend.map { com.expensetracker.ui.charts.LinePoint(it.day.substring(8), it.total, dayTip(it.day)) }
+            com.expensetracker.ui.charts.ChartFrame("Daily spend", pts.map { com.expensetracker.ui.charts.ChartRow(it.tip, it.paise) }) {
+                if (pts.isEmpty()) EmptyChart("No spend data for ${state.timeframe.label}")
+                else com.expensetracker.ui.charts.SpendLineChart(pts)
             }
         }
-
-        // ── Pie chart ─────────────────────────────────────────────────────────
         item(key = "pie_chart") {
-            SectionTitle("Spend by Category")
-            if (state.categorySpend.isEmpty()) {
-                EmptyChart("No category data for ${state.timeframe.label}")
-            } else {
-                SpendPieChart(state.categorySpend, catById)
+            val slices = com.expensetracker.ui.charts.ChartMath.slices(state.categorySpend.map { it.total }).map { sl ->
+                val cat = sl.index?.let { catById[state.categorySpend[it].categoryId] }
+                com.expensetracker.ui.charts.DonutSlice(
+                    if (sl.index == null) "Other" else cat?.name ?: "Uncategorised", sl.value,
+                    cat?.let { com.expensetracker.ui.common.categoryUi(it.iconKey, it.colorHex).color } ?: Color.Gray)
+            }
+            com.expensetracker.ui.charts.ChartFrame("Spend by category",
+                slices.map { com.expensetracker.ui.charts.ChartRow(it.label, it.paise, "${com.expensetracker.ui.charts.ChartMath.percent(it.paise, state.totalSpend)}%") }) {
+                if (slices.isEmpty()) EmptyChart("No category data for ${state.timeframe.label}")
+                else com.expensetracker.ui.charts.SpendDonut(slices)
             }
         }
-
-        // ── Horizontal bar chart ──────────────────────────────────────────────
         item(key = "bar_chart") {
-            SectionTitle("Category Breakdown")
-            if (state.categorySpend.isEmpty()) {
-                EmptyChart("")
-            } else {
-                SpendBarChart(state.categorySpend, catById)
+            val bars = state.categorySpend.map { sum ->
+                val cat = catById[sum.categoryId]
+                com.expensetracker.ui.charts.Bar(cat?.name ?: "Uncategorised", sum.total,
+                    cat?.let { com.expensetracker.ui.common.categoryUi(it.iconKey, it.colorHex).color } ?: Color.Gray)
+            }
+            if (bars.isNotEmpty()) com.expensetracker.ui.charts.ChartFrame("Category breakdown",
+                bars.map { com.expensetracker.ui.charts.ChartRow(it.label, it.paise) }) {
+                com.expensetracker.ui.charts.SpendBars(bars) { i ->
+                    val id = state.categorySpend[i].categoryId
+                    if (id != null && com.expensetracker.data.organize.CategoryTree.hasChildren(id, state.categories)) drill = id
+                }
             }
         }
 
@@ -224,277 +218,10 @@ private fun DrillDownDialog(parentId: Long, raw: Map<Long?, Long>, cats: List<co
         confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } })
 }
 
-// ── MPAndroidChart composables ────────────────────────────────────────────────
-
-@Composable
-private fun TrendLineChart(data: List<DailySpend>) {
-    val primaryColor  = MaterialTheme.colorScheme.primary.toArgb()
-    val onSurface     = MaterialTheme.colorScheme.onSurface.toArgb()
-    var highlightedLabel by remember { mutableStateOf<String?>(null) }
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-    ) {
-        AndroidView(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(220.dp),
-            factory = { ctx ->
-                LineChart(ctx).apply {
-                    description.isEnabled = false
-                    legend.isEnabled      = false
-                    setTouchEnabled(true)
-                    setDrawGridBackground(false)
-                    xAxis.apply {
-                        position           = XAxis.XAxisPosition.BOTTOM
-                        granularity        = 1f
-                        setDrawGridLines(false)
-                        labelRotationAngle = -45f
-                        textSize           = 11f
-                        textColor          = onSurface
-                    }
-                    axisLeft.apply {
-                        setDrawGridLines(true)
-                        textSize  = 11f
-                        textColor = onSurface
-                        valueFormatter = object : com.github.mikephil.charting.formatter.ValueFormatter() {
-                            override fun getFormattedValue(value: Float) =
-                                if (value >= 1000f) "₹${(value / 1000).toInt()}k" else "₹${value.toInt()}"
-                        }
-                    }
-                    axisRight.isEnabled = false
-                    setOnChartValueSelectedListener(object : OnChartValueSelectedListener {
-                        override fun onValueSelected(e: Entry?, h: Highlight?) {
-                            if (e != null) {
-                                val idx = e.x.toInt().coerceIn(0, data.lastIndex)
-                                highlightedLabel = "${FormatUtils.formatInr(data[idx].total)}  ${data[idx].day.substring(5)}"
-                            }
-                        }
-                        override fun onNothingSelected() { highlightedLabel = null }
-                    })
-                }
-            },
-            update = { chart ->
-                val entries = data.mapIndexed { i, d -> Entry(i.toFloat(), Money.toChartValue(d.total)) }
-                val ds = LineDataSet(entries, "").apply {
-                    color             = primaryColor
-                    lineWidth         = 2f
-                    setDrawCircles(true)
-                    circleRadius      = 3f
-                    circleColors      = listOf(primaryColor)
-                    setDrawFilled(true)
-                    fillAlpha         = 40
-                    fillColor         = primaryColor
-                    mode              = LineDataSet.Mode.CUBIC_BEZIER
-                    setDrawValues(false)
-                    highLightColor    = primaryColor
-                }
-                chart.xAxis.valueFormatter = IndexAxisValueFormatter(
-                    data.map { it.day.substring(8) } // "DD"
-                )
-                chart.data = LineData(ds)
-                chart.invalidate()
-            }
-        )
-
-        // Highlight overlay
-        highlightedLabel?.let { label ->
-            Surface(
-                modifier      = Modifier.align(Alignment.TopEnd).padding(top = 4.dp),
-                shape         = MaterialTheme.shapes.small,
-                color         = MaterialTheme.colorScheme.primaryContainer,
-                tonalElevation = 4.dp
-            ) {
-                Text(
-                    text     = label,
-                    style    = MaterialTheme.typography.labelMedium,
-                    color    = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SpendPieChart(
-    data: List<CategorySum>,
-    catById: Map<Long, CategoryEntity>
-) {
-    val onSurface = MaterialTheme.colorScheme.onSurface.toArgb()
-    var highlightedLabel by remember { mutableStateOf<String?>(null) }
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-    ) {
-        AndroidView(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(260.dp),
-            factory = { ctx ->
-                PieChart(ctx).apply {
-                    description.isEnabled = false
-                    legend.apply {
-                        isEnabled   = true
-                        textSize    = 12f
-                        textColor   = onSurface
-                    }
-                    isDrawHoleEnabled     = true
-                    holeRadius            = 40f
-                    setUsePercentValues(true)
-                    setEntryLabelTextSize(11f)
-                    setEntryLabelColor(AndroidColor.WHITE)
-                    setHoleColor(AndroidColor.TRANSPARENT)
-                    setOnChartValueSelectedListener(object : OnChartValueSelectedListener {
-                        override fun onValueSelected(e: Entry?, h: Highlight?) {
-                            if (e is PieEntry) {
-                                highlightedLabel = "${e.label}: ${FormatUtils.formatInr(
-                                    data.firstOrNull { catById[it.categoryId]?.name == e.label }?.total ?: 0L
-                                )}"
-                            }
-                        }
-                        override fun onNothingSelected() { highlightedLabel = null }
-                    })
-                }
-            },
-            update = { chart ->
-                val entries = data.mapNotNull { sum ->
-                    val cat = catById[sum.categoryId] ?: return@mapNotNull null
-                    PieEntry(Money.toChartValue(sum.total), cat.name)
-                }
-                val colors = data.mapNotNull { sum ->
-                    val cat = catById[sum.categoryId] ?: return@mapNotNull null
-                    runCatching { AndroidColor.parseColor(cat.colorHex) }.getOrDefault(AndroidColor.GRAY)
-                }
-                val ds = PieDataSet(entries, "").apply {
-                    setColors(colors)
-                    valueTextSize  = 11f
-                    valueTextColor = AndroidColor.WHITE
-                    setDrawValues(true)
-                    valueFormatter = com.github.mikephil.charting.formatter.PercentFormatter(chart)
-                }
-                chart.legend.textColor = onSurface
-                chart.data = PieData(ds)
-                chart.invalidate()
-            }
-        )
-
-        highlightedLabel?.let { label ->
-            Surface(
-                modifier      = Modifier.align(Alignment.TopEnd).padding(top = 4.dp),
-                shape         = MaterialTheme.shapes.small,
-                color         = MaterialTheme.colorScheme.primaryContainer,
-                tonalElevation = 4.dp
-            ) {
-                Text(
-                    text     = label,
-                    style    = MaterialTheme.typography.labelMedium,
-                    color    = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SpendBarChart(
-    data: List<CategorySum>,
-    catById: Map<Long, CategoryEntity>
-) {
-    val onSurface = MaterialTheme.colorScheme.onSurface.toArgb()
-    var highlightedLabel by remember { mutableStateOf<String?>(null) }
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-    ) {
-        AndroidView(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height((data.size * 44 + 60).coerceAtLeast(140).dp),
-            factory = { ctx ->
-                BarChart(ctx).apply {
-                    description.isEnabled = false
-                    legend.isEnabled      = false
-                    setDrawGridBackground(false)
-                    setDrawValueAboveBar(true)
-                    xAxis.apply {
-                        position    = XAxis.XAxisPosition.BOTTOM
-                        setDrawGridLines(false)
-                        granularity = 1f
-                        textSize    = 11f
-                        textColor   = onSurface
-                        labelRotationAngle = -30f
-                    }
-                    axisLeft.apply {
-                        textSize  = 11f
-                        textColor = onSurface
-                        valueFormatter = object : com.github.mikephil.charting.formatter.ValueFormatter() {
-                            override fun getFormattedValue(value: Float) =
-                                if (value >= 1000f) "₹${(value / 1000).toInt()}k" else "₹${value.toInt()}"
-                        }
-                    }
-                    axisRight.isEnabled = false
-                    setOnChartValueSelectedListener(object : OnChartValueSelectedListener {
-                        override fun onValueSelected(e: Entry?, h: Highlight?) {
-                            if (e is BarEntry) {
-                                val idx = e.x.toInt().coerceIn(0, data.lastIndex)
-                                val cat = catById[data[idx].categoryId]?.name ?: ""
-                                highlightedLabel = "$cat: ${FormatUtils.formatInr(data[idx].total)}"
-                            }
-                        }
-                        override fun onNothingSelected() { highlightedLabel = null }
-                    })
-                }
-            },
-            update = { chart ->
-                val entries = data.mapIndexed { i, sum -> BarEntry(i.toFloat(), Money.toChartValue(sum.total)) }
-                val colors  = data.mapNotNull { sum ->
-                    val cat = catById[sum.categoryId] ?: return@mapNotNull AndroidColor.GRAY
-                    runCatching { AndroidColor.parseColor(cat.colorHex) }.getOrDefault(AndroidColor.GRAY)
-                }
-                val ds = BarDataSet(entries, "").apply {
-                    setColors(colors)
-                    setDrawValues(true)
-                    valueTextSize  = 10f
-                    valueTextColor = onSurface
-                    valueFormatter = object : com.github.mikephil.charting.formatter.ValueFormatter() {
-                        override fun getFormattedValue(value: Float) =
-                            if (value >= 1000f) "₹${(value / 1000).toInt()}k" else "₹${value.toInt()}"
-                    }
-                }
-                chart.xAxis.valueFormatter = IndexAxisValueFormatter(
-                    data.map { catById[it.categoryId]?.name ?: "" }
-                )
-                chart.xAxis.textColor = onSurface
-                chart.axisLeft.textColor = onSurface
-                chart.data = BarData(ds).apply { barWidth = 0.6f }
-                chart.invalidate()
-            }
-        )
-
-        highlightedLabel?.let { label ->
-            Surface(
-                modifier      = Modifier.align(Alignment.TopEnd).padding(top = 4.dp),
-                shape         = MaterialTheme.shapes.small,
-                color         = MaterialTheme.colorScheme.primaryContainer,
-                tonalElevation = 4.dp
-            ) {
-                Text(
-                    text     = label,
-                    style    = MaterialTheme.typography.labelMedium,
-                    color    = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                )
-            }
-        }
-    }
+/** "2026-12-04" → "4 Dec". */
+private fun dayTip(iso: String): String {
+    val m = listOf("Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec")
+    return runCatching { "${iso.substring(8).toInt()} ${m[iso.substring(5, 7).toInt() - 1]}" }.getOrDefault(iso)
 }
 
 // ── CSV export ────────────────────────────────────────────────────────────────
@@ -530,15 +257,6 @@ private fun exportCsv(
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-
-@Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text     = text,
-        style    = MaterialTheme.typography.titleSmall,
-        modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp)
-    )
-}
 
 @Composable
 private fun EmptyChart(msg: String) {

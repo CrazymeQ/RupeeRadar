@@ -90,7 +90,7 @@ class SpendWidgetProvider : AppWidgetProvider() {
 
         private fun build(context: Context, id: Int, p: WidgetFormat.Period, d: WidgetData, layout: Int) =
             RemoteViews(context.packageName, layout).apply {
-                val inr = WidgetFormat::rupees
+                val inr: (Long) -> String = com.expensetracker.ui.settings.DisplayPrefs::headline
                 val now = System.currentTimeMillis()
                 setTextViewText(R.id.widget_period, p.label)
                 setTextViewText(R.id.widget_amount, inr(d.periodPaise))

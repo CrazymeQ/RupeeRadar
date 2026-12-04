@@ -10,11 +10,8 @@
 # ═════════════════════════════════════════════════════════════════════════════
 
 
-# ─── MPAndroidChart ───────────────────────────────────────────────────────────
 # PhilJay's library uses reflection for renderer lookup and ValueFormatter
 # callbacks. R8 cannot trace these call-sites so we keep the entire package.
--keep class com.github.mikephil.charting.** { *; }
--dontwarn com.github.mikephil.charting.**
 
 
 # ─── Room ─────────────────────────────────────────────────────────────────────
@@ -24,17 +21,7 @@
 -keep @androidx.room.Entity class * { *; }
 -keep @androidx.room.Dao interface * { *; }
 # Column names, query parameter names and return-type field names must survive.
--keepclassmembers class * {
-    @androidx.room.ColumnInfo *;
-    @androidx.room.Embedded *;
-    @androidx.room.Relation *;
-    @androidx.room.PrimaryKey *;
-    @androidx.room.Query *;
-    @androidx.room.Insert *;
-    @androidx.room.Update *;
-    @androidx.room.Delete *;
-    @androidx.room.Transaction *;
-}
+
 # Projection data classes (CategorySum, DailySpend, …) are created reflectively
 # by Room's cursor-mapping code — their no-arg constructors and fields must stay.
 -keep class com.expensetracker.data.db.CategorySum      { *; }
@@ -51,7 +38,6 @@
 -keepattributes InnerClasses
 -keepattributes EnclosingMethod
 # Kotlin metadata annotation is used by reflection at runtime.
--keep class kotlin.Metadata { *; }
 -dontwarn kotlin.**
 -dontnote kotlin.**
 
@@ -76,10 +62,7 @@
 # The compiler inserts class-level annotations that R8 must not strip.
 -keep @interface androidx.compose.runtime.Stable
 -keep @interface androidx.compose.runtime.Immutable
--keepclassmembers class * {
-    @androidx.compose.runtime.Stable *;
-    @androidx.compose.runtime.Immutable *;
-}
+
 -dontwarn androidx.compose.**
 
 
@@ -90,7 +73,6 @@
 
 
 # ─── AndroidX Navigation Compose ─────────────────────────────────────────────
--keep class androidx.navigation.** { *; }
 -dontwarn androidx.navigation.**
 
 
@@ -108,14 +90,12 @@
 
 
 # ─── AndroidX Biometric ───────────────────────────────────────────────────────
--keep class androidx.biometric.** { *; }
 -dontwarn androidx.biometric.**
 
 
 # ─── AndroidX Security Crypto ─────────────────────────────────────────────────
 # EncryptedSharedPreferences and MasterKey use Android Keystore via JCA
 # provider names resolved at runtime.
--keep class androidx.security.crypto.** { *; }
 -dontwarn androidx.security.crypto.**
 
 
@@ -139,17 +119,21 @@
 # ─── Application + AppContainer ──────────────────────────────────────────────
 # ExpenseApp is referenced by name in the manifest; AppContainer fields are
 # accessed from all ViewModels — keep both.
--keep class com.expensetracker.ExpenseApp { *; }
--keep class com.expensetracker.di.AppContainer { *; }
 
 
 # ─── AppLog (referenced in release by name from multiple call-sites) ─────────
 # AppLog is an object singleton; the no-op inline path relies on the class
 # being present even when minified.
--keep class com.expensetracker.AppLog { *; }
 
 
 # ─── Suppress noisy notes from third-party libs ──────────────────────────────
--dontnote com.github.mikephil.**
 -dontnote kotlinx.**
 -dontnote androidx.**
+
+# Tink (via security-crypto) references compile-time-only annotations that aren't shipped.
+-dontwarn com.google.errorprone.annotations.**
+-dontwarn javax.annotation.**
+
+# Phase 7: blanket keeps for navigation, biometric, security-crypto, AppContainer,
+# ExpenseApp, AppLog and kotlin.Metadata were removed — those libraries ship their
+# own consumer rules, the manifest keeps ExpenseApp, and nothing uses kotlin-reflect.

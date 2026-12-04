@@ -1,5 +1,6 @@
 package com.expensetracker.ui.settings
 
+import androidx.compose.material.icons.filled.Savings
 import com.expensetracker.money.Money
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -50,11 +51,12 @@ fun BudgetListScreen(
         ) {
             if (state.budgets.isEmpty()) {
                 item {
-                    Box(Modifier.fillMaxWidth().padding(top = 48.dp),
-                        contentAlignment = Alignment.Center) {
-                        Text("No budgets set. Tap + to add one.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    com.expensetracker.ui.common.EmptyState(
+                        icon  = Icons.Filled.Savings,
+                        title = "No budgets yet",
+                        body  = "Tap + to set a monthly limit for all spending or for one category. " +
+                                "Without one, Home uses your usual month (last 3 months) for safe-to-spend."
+                    )
                 }
             } else {
                 items(state.budgets, key = { it.id }) { budget ->

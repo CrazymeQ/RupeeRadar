@@ -143,11 +143,11 @@ dependencies {
     // ── WorkManager (SMS backfill worker — §3a, §11 step 4) ─────────────────
     implementation(libs.work.runtime.ktx)
 
-    // ── MPAndroidChart — ONLY external library (§4) ─────────────────────────
-    implementation(libs.mpandroidchart)
 
     // ── DocumentFile (SAF folder access for Drive auto-backup) ───────────────
     implementation(libs.documentfile)
+
+    implementation(libs.profileinstaller)   // applies src/main/baseline-prof.txt at install (Phase 7)
 
     // ── Unit tests ───────────────────────────────────────────────────────────
     testImplementation(libs.junit)

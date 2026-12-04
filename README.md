@@ -41,7 +41,7 @@ A 3-stage offline pipeline runs entirely on-device:
 - **UI:** Jetpack Compose · Material 3 · dynamic Material You · full light/dark mode
 - **Storage:** Room (SQLite)
 - **Background work:** WorkManager
-- **Charts:** MPAndroidChart
+- **Charts:** Compose Canvas (no chart library)
 - **ML:** scikit-learn (training, exported via `pickle` → on-device inference)
 - **Backup:** AES-256 encrypted local file + optional sync to Google Drive / Dropbox via Storage Access Framework
 - **Min SDK:** 26 (Android 8+)

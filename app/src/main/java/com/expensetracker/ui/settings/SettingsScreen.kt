@@ -139,6 +139,28 @@ fun SettingsScreen(
             )
         }
 
+        item { SectionHeader("Display") }
+        item {
+            val black by DisplayPrefs.pureBlack.collectAsState()
+            SettingsToggle(
+                icon    = Icons.Filled.DarkMode,
+                title   = "Pure black dark mode",
+                summary = "True black backgrounds when the phone is in dark mode (saves battery on OLED)",
+                checked = black,
+                onCheckedChange = { DisplayPrefs.setPureBlack(it) }
+            )
+        }
+        item {
+            val compact by DisplayPrefs.compactAmounts.collectAsState()
+            SettingsToggle(
+                icon    = Icons.Filled.Numbers,
+                title   = "Short amounts (₹1.25L)",
+                summary = "Lakh/crore for the big numbers on Home and the widget. Lists always show the full amount.",
+                checked = compact,
+                onCheckedChange = { DisplayPrefs.setCompact(it); com.expensetracker.widget.SpendWidgetProvider.refresh(context) }
+            )
+        }
+
         item { SectionHeader("Cards") }
         item {
             SettingsItem(

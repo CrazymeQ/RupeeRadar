@@ -168,7 +168,9 @@ class TransactionsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setExcluded(ids: Collection<Long>, excluded: Boolean) = viewModelScope.launch {
         editor.setExcluded(ids, excluded)
-        _messages.emit(TxMessage(if (excluded) "Excluded from stats" else "Included in stats"))
+        _messages.emit(TxMessage(if (excluded) "Excluded from stats" else "Included in stats") {
+            viewModelScope.launch { editor.setExcluded(ids, !excluded) }
+        })
         clearSelection()
     }
 

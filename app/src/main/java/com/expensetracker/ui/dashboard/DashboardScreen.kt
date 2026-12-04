@@ -1,5 +1,9 @@
 package com.expensetracker.ui.dashboard
 
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.material.icons.filled.Sms
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -171,7 +175,7 @@ fun DashboardScreen(
                     (if (cycleDay != 1 && state.timeframe == Timeframe.ThisMonth)
                         " (${FormatUtils.formatShortDate(cycle.start)} – ${FormatUtils.formatShortDate(cycle.end)})".uppercase() else "") +
                     " · ${if (isExpense) "TOTAL SPENT" else "TOTAL INCOME"}",
-                amountInr     = FormatUtils.formatInr(heroAmt),
+                amountInr     = if (com.expensetracker.ui.settings.DisplayPrefs.compactAmounts.collectAsState().value) com.expensetracker.money.Money.formatLakh(heroAmt) else FormatUtils.formatInr(heroAmt),
                 subtitle      = "across $txCount transaction${if (txCount != 1) "s" else ""}",
                 monthProgress = if (state.timeframe == Timeframe.ThisMonth) monthProgress else null,
                 modifier      = Modifier.padding(horizontal = Space.lg, vertical = Space.sm)
@@ -287,6 +291,18 @@ fun DashboardScreen(
         }
 
         // ── Recent transactions ───────────────────────────────────────────────
+        if (state.recentTransactions.isEmpty() && !state.isLoading) {
+            item(key = "empty_home") {
+                com.expensetracker.ui.common.EmptyState(
+                    icon  = Icons.Filled.Sms,
+                    title = if (state.tabMode == TabMode.EXPENSE) "No spends here yet" else "No income here yet",
+                    body  = "Bank and UPI messages on this phone are read here, on the phone — nothing is uploaded. " +
+                            "Add a cash spend with +.",
+                    actionLabel = "How capture works",
+                    onAction = onFixCapture
+                )
+            }
+        }
         if (state.recentTransactions.isNotEmpty()) {
             item(key = "recent_header") {
                 DashSectionHeader(
@@ -312,7 +328,8 @@ fun DashboardScreen(
                     isExpense         = tx.isDebit,
                     badge             = com.expensetracker.ui.util.Labels.badge(tx.type, tx.status),
                     onClick           = { onTransactionClick(tx.id) },
-                    modifier          = Modifier.padding(horizontal = Space.md)
+                    modifier          = Modifier.padding(horizontal = Space.md),
+                    avatarKey         = tx.merchantKey
                 )
             }
         }
@@ -525,7 +542,11 @@ private fun ComposeBarChart(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxHeight(),
+                        .fillMaxHeight()
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = "${day.label}${if (day.isToday) " (today)" else ""}, ${FormatUtils.formatInr(day.spendPaise)}"
+                            onClick { onDayClick(day); true }
+                        },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Bottom
                 ) {

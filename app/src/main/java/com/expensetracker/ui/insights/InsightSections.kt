@@ -1,5 +1,6 @@
 package com.expensetracker.ui.insights
 
+import com.expensetracker.ui.common.capFontScale
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -24,7 +25,7 @@ import com.expensetracker.ui.theme.SemDanger
 import com.expensetracker.ui.theme.Space
 import com.expensetracker.widget.WidgetFormat
 
-private val inr = WidgetFormat::rupees
+private val inr: (Long) -> String = com.expensetracker.ui.settings.DisplayPrefs::headline
 
 /** "Safe to spend today" — the big number (spec Phase 6). */
 @Composable
@@ -36,7 +37,7 @@ fun PlanCard(vm: InsightsViewModel) {
         Column(Modifier.padding(Space.lg), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Safe to spend today", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
             if (plan.safeTodayPaise != null) {
-                Text(inr(plan.safeTodayPaise), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.SemiBold,
+                Text(inr(plan.safeTodayPaise), style = MaterialTheme.typography.displaySmall.capFontScale(), maxLines = 1, fontWeight = FontWeight.SemiBold,
                     color = if (plan.safeTodayPaise == 0L) SemDanger else MaterialTheme.colorScheme.onPrimaryContainer)
                 Text(when (plan.source) {
                     SpendPlan.BudgetSource.BUDGET -> "Budget ${inr(plan.budgetPaise!!)} · ${plan.daysLeft} days left"

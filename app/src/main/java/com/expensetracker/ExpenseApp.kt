@@ -24,6 +24,7 @@ class ExpenseApp : Application() {
         super.onCreate()
         AppLog.init(BuildConfig.DEBUG)
         com.expensetracker.data.cycle.MonthCycle.init(this)
+        com.expensetracker.ui.settings.DisplayPrefs.init(this)
 
         container = AppContainer(this)
 

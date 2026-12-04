@@ -1,5 +1,8 @@
 package com.expensetracker.ui.transactions
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.material.icons.filled.ReceiptLong
 import com.expensetracker.ui.util.Labels
 import com.expensetracker.ui.common.CategoryChangeEffects
 import com.expensetracker.data.db.TxnType
@@ -157,6 +160,11 @@ fun TransactionsScreen(
                 }
                 items(txs, key = { "tx_${it.id}" }) { tx ->
                     val isSelected = tx.id in state.selectedIds
+                    SwipeRow(
+                        excluded = tx.excludeFromStats, enabled = !isMultiSelect,
+                        onDelete = { vm.delete(listOf(tx.id)) },
+                        onToggleExclude = { vm.setExcluded(listOf(tx.id), !tx.excludeFromStats) }
+                    ) {
                     TxListItem(
                         tx         = tx,
                         category   = catById[tx.categoryId],
@@ -168,6 +176,7 @@ fun TransactionsScreen(
                         },
                         onLongClick = { vm.toggleSelect(tx.id) }
                     )
+                    }
                     HorizontalDivider(thickness = 0.5.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 }
@@ -175,18 +184,12 @@ fun TransactionsScreen(
 
             if (state.groupedByDay.isEmpty() && !state.isLoading) {
                 item(key = "empty_state") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 64.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            "No transactions for ${state.timeframe.label}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    com.expensetracker.ui.common.EmptyState(
+                        icon  = Icons.Filled.ReceiptLong,
+                        title = "Nothing in ${state.timeframe.label}",
+                        body  = "Spends from your bank and UPI messages show up here on their own. " +
+                                "Add a cash spend with +, or pick a longer period above. If you searched or filtered, clear it to see everything."
+                    )
                 }
             }
         }
@@ -279,7 +282,15 @@ private fun TxListItem(
     Row(
         modifier          = Modifier
             .fillMaxWidth()
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .semantics(mergeDescendants = true) {
+                contentDescription = com.expensetracker.ui.common.A11yText.row(
+                    tx.merchant, tx.isDebit, FormatUtils.formatInr(tx.amountPaise),
+                    category?.name ?: if (tx.needsReview) "needs review" else "uncategorised",
+                    FormatUtils.formatTime(tx.occurredAt), badge,
+                    listOfNotNull("split in $splitCount".takeIf { splitCount > 0 }, "excluded from stats".takeIf { tx.excludeFromStats },
+                        "selected".takeIf { isSelected }).joinToString(", "))
+            }
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Select")
             .background(
                 if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
                 else Color.Transparent
@@ -287,18 +298,7 @@ private fun TxListItem(
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier         = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(
-                    (ui?.color ?: MaterialTheme.colorScheme.surfaceVariant).copy(alpha = 0.15f)
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            if (ui != null) Icon(ui.icon, null, tint = ui.color, modifier = Modifier.size(22.dp))
-            else Text("?", style = MaterialTheme.typography.labelMedium)
-        }
+        com.expensetracker.ui.common.MerchantAvatar(tx.merchant, tx.merchantKey, ui?.icon, ui?.color)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

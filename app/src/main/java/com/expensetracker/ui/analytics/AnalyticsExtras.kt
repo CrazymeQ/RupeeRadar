@@ -1,5 +1,7 @@
 package com.expensetracker.ui.analytics
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -52,7 +54,9 @@ fun SpendHeatmap(vm: AnalyticsExtrasViewModel) {
                     val color = when (cell.level) { 0 -> empty; else -> primary.copy(alpha = 0.2f + 0.2f * cell.level) }
                     Box(Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(6.dp))
                         .background(if (cell.dayStart == null) androidx.compose.ui.graphics.Color.Transparent else color)
-                        .then(if (cell.dayStart != null) Modifier.clickable { picked = cell } else Modifier),
+                        .then(if (cell.dayStart != null) Modifier.clickable { picked = cell }
+                            .semantics(mergeDescendants = true) { contentDescription = "${FormatUtils.formatShortDate(cell.dayStart)}, ${FormatUtils.formatInr(cell.paise)}" }
+                        else Modifier),
                         contentAlignment = Alignment.Center) {
                         cell.dayStart?.let { d ->
                             Text("${Calendar.getInstance().apply { timeInMillis = d }.get(Calendar.DAY_OF_MONTH)}",

@@ -19,6 +19,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.expensetracker.ui.theme.RupeeShape
 import com.expensetracker.ui.theme.RupeeText
 import com.expensetracker.ui.theme.SemDanger
@@ -49,6 +51,8 @@ fun TransactionRow(
     modifier: Modifier = Modifier,
     /** Grey badge for transfers / card payments / refunds; amount turns neutral. */
     badge: String? = null,
+    /** merchantKey, for a stable avatar colour. */
+    avatarKey: String? = null,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -56,23 +60,13 @@ fun TransactionRow(
         modifier = modifier
             .fillMaxWidth()
             .clip(RupeeShape.md)
+            .semantics(mergeDescendants = true) {
+                contentDescription = A11yText.row(merchant, isExpense, amountInr, categoryName, time, badge)
+            }
             .clickable(onClick = onClick)
             .padding(horizontal = Space.xs, vertical = Space.sm),
     ) {
-        Box(
-            modifier = Modifier
-                .size(Size.iconBoxMd)
-                .clip(RupeeShape.sm)
-                .background(categoryColorSoft),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = categoryIcon,
-                contentDescription = null,
-                tint = categoryColor,
-                modifier = Modifier.size(20.dp),
-            )
-        }
+        MerchantAvatar(merchant, avatarKey, categoryIcon, categoryColor, size = Size.iconBoxMd)
 
         Column(
             modifier = Modifier.weight(1f),

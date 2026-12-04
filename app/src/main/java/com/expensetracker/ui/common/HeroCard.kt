@@ -94,7 +94,8 @@ fun HeroCard(
             Text(
                 text  = amountInr,
                 color = Color.White,
-                style = RupeeText.displayHero,
+                style = RupeeText.displayHero.capFontScale(),
+                maxLines = 1,
             )
 
             Spacer(Modifier.height(Space.xs))

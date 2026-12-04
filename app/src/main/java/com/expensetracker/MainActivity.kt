@@ -57,7 +57,8 @@ class MainActivity : AppCompatActivity() {
         enableEdgeToEdge()
 
         setContent {
-            RupeeRadarTheme {
+            val pureBlack by com.expensetracker.ui.settings.DisplayPrefs.pureBlack.collectAsState()
+            RupeeRadarTheme(pureBlack = pureBlack) {
                 AppWithBiometricGate()
             }
         }

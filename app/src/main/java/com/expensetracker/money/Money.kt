@@ -55,6 +55,25 @@ object Money {
         }
     }
 
+    /**
+     * Lakh/crore form for headline numbers: "₹1.25L", "₹2L", "₹3.4Cr"; below
+     * a lakh, whole rupees ("₹45,600"). Two decimals, truncated, trailing zeros dropped.
+     */
+    fun formatLakh(paise: Long): String {
+        val sign   = if (paise < 0) "-" else ""
+        val rupees = (kotlin.math.abs(paise) + 50) / 100
+        fun two(unit: Long): String {
+            val hundredths = rupees * 100 / unit
+            val frac = (hundredths % 100).toString().padStart(2, '0').trimEnd('0')
+            return "${hundredths / 100}" + if (frac.isEmpty()) "" else ".$frac"
+        }
+        return sign + when {
+            rupees >= 1_00_00_000 -> "₹${two(1_00_00_000)}Cr"
+            rupees >= 1_00_000    -> "₹${two(1_00_000)}L"
+            else                  -> "₹${groupIndian(rupees)}"
+        }
+    }
+
     /** "1.2" for (1234, 1000) — integer arithmetic only. */
     private fun oneDecimal(value: Long, unit: Long): String {
         val tenths = value * 10 / unit

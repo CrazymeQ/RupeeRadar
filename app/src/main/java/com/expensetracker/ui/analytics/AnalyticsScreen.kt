@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -43,6 +44,7 @@ import java.io.FileWriter
 
 @Composable
 fun AnalyticsScreen(
+    onOpenTags: () -> Unit = {},
     vm: AnalyticsViewModel = viewModel(),
     extras: AnalyticsExtrasViewModel = viewModel(),
     insightsVm: com.expensetracker.ui.insights.InsightsViewModel = viewModel()
@@ -50,6 +52,7 @@ fun AnalyticsScreen(
     val state   by vm.uiState.collectAsState()
     val context = LocalContext.current
     val catById = state.categories.associateBy { it.id }
+    var drill by remember { mutableStateOf<Long?>(null) }
 
     if (state.isLoading) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -108,6 +111,9 @@ fun AnalyticsScreen(
         item(key = "insights") { com.expensetracker.ui.insights.InsightCards(insightsVm, "Insights this month") }
         item(key = "heatmap") { SpendHeatmap(extras) }
         item(key = "compare") { PeriodComparison(extras, catById) }
+        item(key = "tags_link") {
+            TextButton(onClick = onOpenTags, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Spend by tag (trips, events) ›") }
+        }
 
         // ── Daily trend line chart ─────────────────────────────────────────────
         item(key = "trend_chart") {
@@ -165,11 +171,14 @@ fun AnalyticsScreen(
         }
         items(state.categorySpend, key = { "cat_breakdown_${it.categoryId}" }) { sum ->
             val cat = catById[sum.categoryId]
+            val hasKids = cat != null && com.expensetracker.data.organize.CategoryTree.hasChildren(cat.id, state.categories)
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                Modifier.fillMaxWidth()
+                    .then(if (hasKids) Modifier.clickable { drill = cat!!.id } else Modifier)
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(cat?.name ?: "Unknown",
+                Text((cat?.name ?: "Unknown") + if (hasKids) "  ›" else "",
                     style    = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.weight(1f))
                 Text(FormatUtils.formatInr(sum.total),
@@ -193,6 +202,26 @@ fun AnalyticsScreen(
             }
         }
     }
+    drill?.let { DrillDownDialog(it, state.rawCategorySpend, state.categories) { drill = null } }
+}
+
+@Composable
+private fun DrillDownDialog(parentId: Long, raw: Map<Long?, Long>, cats: List<com.expensetracker.data.db.CategoryEntity>, onDismiss: () -> Unit) {
+    val rows = com.expensetracker.data.organize.CategoryTree.drillDown(parentId, raw, com.expensetracker.data.organize.CategoryTree.parentMap(cats))
+    val byId = cats.associateBy { it.id }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(byId[parentId]?.name ?: "Category") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                rows.forEach { (id, v) ->
+                    Row(Modifier.fillMaxWidth()) {
+                        Text(if (id == parentId) "${byId[id]?.name} (not in a sub-category)" else byId[id]?.name ?: "?", Modifier.weight(1f))
+                        Text(FormatUtils.formatInr(v), fontWeight = FontWeight.Medium)
+                    }
+                }
+                if (rows.isEmpty()) Text("No spend in this period.")
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } })
 }
 
 // ── MPAndroidChart composables ────────────────────────────────────────────────

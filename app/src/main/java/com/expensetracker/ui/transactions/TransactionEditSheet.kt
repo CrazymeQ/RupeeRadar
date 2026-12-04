@@ -54,7 +54,8 @@ fun TransactionEditSheet(
     onUnmarkRecurring: () -> Unit,
     onLink: (TransactionEntity?) -> Unit,
     onDelete: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    owedBy: Map<Long, String> = emptyMap()
 ) {
     // Local edit state, reset only when a different transaction opens.
     var amountText by remember(tx.id) { mutableStateOf(Money.toPlainRupees(tx.amountPaise)) }
@@ -97,7 +98,8 @@ fun TransactionEditSheet(
                 value = merchant, onValueChange = { merchant = it }, label = { Text("Merchant") },
                 singleLine = true, modifier = Modifier.fillMaxWidth()
             )
-            PickerField("Category", categories, categories.firstOrNull { it.id == categoryId }, { it.name },
+            PickerField("Category", com.expensetracker.data.organize.CategoryTree.ordered(categories), categories.firstOrNull { it.id == categoryId },
+                { com.expensetracker.data.organize.CategoryTree.displayName(it, categories) },
                 { categoryId = it?.id }, noneLabel = "Uncategorised", modifier = Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PickerField("Type", TxnType.entries, type, Labels::type, { if (it != null) type = it },
@@ -175,7 +177,8 @@ fun TransactionEditSheet(
             parent = tx, existing = splitChildren, categories = categories,
             onSave = { onSplit(it); dialog = null },
             onRemoveSplit = if (isSplit) ({ onRemoveSplit(); dialog = null }) else null,
-            onDismiss = { dialog = null }
+            onDismiss = { dialog = null },
+            owedBy = owedBy
         )
         "link"  -> {
             LaunchedEffect(tx.id) { candidates = loadLinkCandidates() }

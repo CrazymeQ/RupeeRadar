@@ -110,7 +110,11 @@ class AppContainer(private val context: Context) {
 
     /** Edit sheet / bulk actions: save edits, split, link, recurring, delete + undo. */
     val recurringRepository = RecurringRepository(db.recurringDao())
-    val transactionEditor = TransactionEditor(transactionRepository, recurringRepository, db.ignoredMessageDao())
+    val transactionEditor = TransactionEditor(transactionRepository, recurringRepository, db.ignoredMessageDao(), db.ledgerDao())
+
+    /** Phase 6: lend/borrow ledger and savings goals. */
+    val ledgerService by lazy { com.expensetracker.data.organize.LedgerService(db.ledgerDao(), transactionRepository) }
+    val goalDao get() = db.goalDao()
 
     /** Phase 4: recurring detection, SIP upgrade, reminders. */
     val recurringService = com.expensetracker.data.recurring.RecurringService(
@@ -130,7 +134,9 @@ class AppContainer(private val context: Context) {
         merchantSetup  = merchantSetup,
         ignoredMessageDao = db.ignoredMessageDao(),
         recurringDao   = db.recurringDao(),
-        smsTemplateDao = db.smsTemplateDao()
+        smsTemplateDao = db.smsTemplateDao(),
+        ledgerDao      = db.ledgerDao(),
+        goalDao        = db.goalDao()
     )
 
     // ─────────────────────────────────────────────────────────────────────────

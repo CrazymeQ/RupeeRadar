@@ -97,10 +97,17 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     // ── Categories ────────────────────────────────────────────────────────────
 
-    fun addCategory(name: String, iconKey: String, colorHex: String) = viewModelScope.launch {
-        container.categoryRepository.insert(
+    fun addCategory(name: String, iconKey: String, colorHex: String, parentId: Long? = null) = viewModelScope.launch {
+        val id = container.categoryRepository.insert(
             CategoryEntity(name = name, colorHex = colorHex, iconKey = iconKey, isSystem = false)
         )
+        if (parentId != null) container.categoryRepository.setParent(id, parentId)
+    }
+
+    /** Sub-categories (Phase 6). Errors come back through [categoryError]. */
+    val categoryError = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 2)
+    fun moveCategory(id: Long, parentId: Long?) = viewModelScope.launch {
+        container.categoryRepository.setParent(id, parentId)?.let { categoryError.emit(it) }
     }
 
     fun updateCategory(entity: CategoryEntity) = viewModelScope.launch {
@@ -108,7 +115,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteCategory(id: Long) = viewModelScope.launch {
-        container.categoryRepository.deleteById(id)
+        container.categoryRepository.deleteWithChildren(id)
     }
 
     // ── Rules ─────────────────────────────────────────────────────────────────

@@ -68,7 +68,9 @@ class BackupManager(
     private val merchantSetup: MerchantSetup,
     private val ignoredMessageDao: com.expensetracker.data.db.IgnoredMessageDao,
     private val recurringDao: com.expensetracker.data.db.RecurringDao,
-    private val smsTemplateDao: com.expensetracker.data.db.SmsTemplateDao
+    private val smsTemplateDao: com.expensetracker.data.db.SmsTemplateDao,
+    private val ledgerDao: com.expensetracker.data.db.LedgerDao? = null,
+    private val goalDao: com.expensetracker.data.db.GoalDao? = null
 ) {
 
     companion object {
@@ -86,8 +88,9 @@ class BackupManager(
          * 5 — `ignored_messages`: deleted messages stay deleted after restore + re-scan
          * 6 — `recurring` items (incl. dismissed ones, so they are not re-suggested)
          * 7 — `sms_templates` (user-taught SMS formats). Unrecognized message texts are not backed up.
+         * 8 — category `parent_id`; `ledger` (lend/borrow), `goals` with their `contributions`
          */
-        private const val VERSION   = 7
+        private const val VERSION   = 8
     }
 
     sealed class BackupResult {
@@ -200,6 +203,19 @@ class BackupManager(
             put("settings",     buildSettings())
             put("ignored_messages", JSONArray().apply { ignoredMessageDao.getAll().forEach { put(it.messageHash) } })
             put("recurring",    JSONArray().apply { recurringDao.getAll().forEach { put(recurringToJson(it)) } })
+            put("ledger", JSONArray().apply { ledgerDao?.getAll()?.forEach { e -> put(JSONObject().apply {
+                put("person", e.person); put("direction", e.direction.name); put("amount_paise", e.amountPaise)
+                put("occurred_at", e.occurredAt); put("note", e.note ?: JSONObject.NULL)
+                put("source_txn_id", e.sourceTxnId ?: JSONObject.NULL); put("settled_at", e.settledAt ?: JSONObject.NULL)
+                put("settle_txn_id", e.settleTxnId ?: JSONObject.NULL) }) } })
+            put("goals", JSONArray().apply {
+                val contrib = goalDao?.getContributions().orEmpty().groupBy { it.goalId }
+                goalDao?.getGoals()?.forEach { g -> put(JSONObject().apply {
+                    put("name", g.name); put("target_paise", g.targetPaise); put("created_at", g.createdAt); put("archived", g.archived)
+                    put("contributions", JSONArray().apply { contrib[g.id].orEmpty().forEach { c -> put(JSONObject().apply {
+                        put("amount_paise", c.amountPaise); put("at", c.at); put("note", c.note ?: JSONObject.NULL) }) } })
+                }) }
+            })
             put("sms_templates", JSONArray().apply { smsTemplateDao.getAll().forEach { t -> put(JSONObject().apply {
                 put("sender_code", t.senderCode); put("pattern", t.pattern); put("direction", t.direction.name)
                 put("created_at", t.createdAt); put("hit_count", t.hitCount) }) } })
@@ -246,6 +262,38 @@ class BackupManager(
             val items = (0 until arr.length()).mapNotNull { runCatching { jsonToRecurring(arr.getJSONObject(it)) }.getOrNull() }
             val have = recurringDao.getAll().map { it.id }.toSet()
             runCatching { recurringDao.insertAll(items.filter { it.id !in have }) }
+        }
+
+        // Ledger (v8) — skip entries already present (same person, direction, amount, date)
+        root.optJSONArray("ledger")?.let { arr ->
+            val dao = ledgerDao ?: return@let
+            val have = dao.getAll().map { listOf(it.person.lowercase(), it.direction.name, it.amountPaise, it.occurredAt) }.toSet()
+            for (i in 0 until arr.length()) runCatching {
+                val o = arr.getJSONObject(i)
+                val e = com.expensetracker.data.db.LedgerEntryEntity(person = o.getString("person"),
+                    direction = com.expensetracker.data.db.LedgerDirection.valueOf(o.getString("direction")),
+                    amountPaise = o.getLong("amount_paise"), occurredAt = o.getLong("occurred_at"),
+                    note = o.optStringOrNull("note"), sourceTxnId = o.optLongOrNull("source_txn_id"),
+                    settledAt = o.optLongOrNull("settled_at"), settleTxnId = o.optLongOrNull("settle_txn_id"))
+                if (listOf(e.person.lowercase(), e.direction.name, e.amountPaise, e.occurredAt) !in have) dao.insert(e)
+            }
+        }
+
+        // Goals (v8) — a goal already present (same name + created time) is left as it is
+        root.optJSONArray("goals")?.let { arr ->
+            val dao = goalDao ?: return@let
+            val have = dao.getGoals().map { it.name to it.createdAt }.toSet()
+            for (i in 0 until arr.length()) runCatching {
+                val o = arr.getJSONObject(i)
+                val g = com.expensetracker.data.db.SavingsGoalEntity(name = o.getString("name"), targetPaise = o.getLong("target_paise"),
+                    createdAt = o.getLong("created_at"), archived = o.optBoolean("archived"))
+                if ((g.name to g.createdAt) in have) return@runCatching
+                val id = dao.insert(g)
+                val cs = o.optJSONArray("contributions") ?: return@runCatching
+                dao.insertAllContributions((0 until cs.length()).map { j -> cs.getJSONObject(j).let { c ->
+                    com.expensetracker.data.db.GoalContributionEntity(goalId = id, amountPaise = c.getLong("amount_paise"),
+                        at = c.getLong("at"), note = c.optStringOrNull("note")) } })
+            }
         }
 
         // SMS templates (v7) — skip ones already present
@@ -419,6 +467,7 @@ class BackupManager(
         put("color_hex",c.colorHex)
         put("icon_key", c.iconKey)
         put("is_system",c.isSystem)
+        put("parent_id",c.parentId ?: JSONObject.NULL)
     }
 
     private fun jsonToCat(o: JSONObject) = CategoryEntity(
@@ -426,7 +475,8 @@ class BackupManager(
         name     = o.getString("name"),
         colorHex = o.getString("color_hex"),
         iconKey  = o.getString("icon_key"),
-        isSystem = o.getBoolean("is_system")
+        isSystem = o.getBoolean("is_system"),
+        parentId = o.optLongOrNull("parent_id")
     )
 
     private fun merchantRuleToJson(r: MerchantRuleEntity) = JSONObject().apply {

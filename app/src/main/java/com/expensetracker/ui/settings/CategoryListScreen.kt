@@ -27,8 +27,12 @@ fun CategoryListScreen(
 ) {
     val state by vm.uiState.collectAsState()
     var showAddSheet by remember { mutableStateOf(false) }
+    var moving by remember { mutableStateOf<CategoryEntity?>(null) }
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(Unit) { vm.categoryError.collect { snackbar.showSnackbar(it) } }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title             = { Text("Categories") },
@@ -47,10 +51,11 @@ fun CategoryListScreen(
                 .padding(innerPadding),
             contentPadding = PaddingValues(vertical = 8.dp)
         ) {
-            items(state.categories, key = { it.id }) { cat ->
+            items(com.expensetracker.data.organize.CategoryTree.ordered(state.categories), key = { it.id }) { cat ->
                 CategoryRow(
                     cat      = cat,
-                    onDelete = if (!cat.isSystem) ({ vm.deleteCategory(cat.id) }) else null
+                    onDelete = if (!cat.isSystem) ({ vm.deleteCategory(cat.id) }) else null,
+                    onMove   = { moving = cat }
                 )
                 HorizontalDivider(
                     modifier  = Modifier.padding(start = 64.dp),
@@ -63,22 +68,42 @@ fun CategoryListScreen(
 
     if (showAddSheet) {
         AddCategorySheet(
+            parents   = state.categories.filter { it.parentId == null },
             onDismiss = { showAddSheet = false },
-            onAdd     = { name, iconKey, colorHex ->
-                vm.addCategory(name, iconKey, colorHex)
+            onAdd     = { name, iconKey, colorHex, parentId ->
+                vm.addCategory(name, iconKey, colorHex, parentId)
                 showAddSheet = false
             }
+        )
+    }
+    moving?.let { cat ->
+        val options = state.categories.filter { com.expensetracker.data.organize.CategoryTree.moveError(cat.id, it.id, state.categories) == null }
+        AlertDialog(
+            onDismissRequest = { moving = null },
+            title = { Text("Move ${cat.name}") },
+            text = {
+                Column {
+                    if (com.expensetracker.data.organize.CategoryTree.hasChildren(cat.id, state.categories))
+                        Text("It has sub-categories, so it stays top-level.", style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { vm.moveCategory(cat.id, null); moving = null }) { Text("Top level") }
+                    options.forEach { p ->
+                        TextButton(onClick = { vm.moveCategory(cat.id, p.id); moving = null }) { Text("Under ${p.name}") }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { moving = null }) { Text("Cancel") } }
         )
     }
 }
 
 @Composable
-private fun CategoryRow(cat: CategoryEntity, onDelete: (() -> Unit)?) {
+private fun CategoryRow(cat: CategoryEntity, onDelete: (() -> Unit)?, onMove: () -> Unit) {
     val ui = categoryUi(cat.iconKey, cat.colorHex)
     Row(
         modifier          = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(start = if (cat.parentId != null) 48.dp else 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -93,11 +118,12 @@ private fun CategoryRow(cat: CategoryEntity, onDelete: (() -> Unit)?) {
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(cat.name, style = MaterialTheme.typography.bodyLarge)
-            if (cat.isSystem) {
-                Text("System", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (cat.isSystem || cat.parentId != null) {
+                Text(listOfNotNull("System".takeIf { cat.isSystem }, "Sub-category".takeIf { cat.parentId != null }).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+        TextButton(onClick = onMove) { Text("Move") }
         if (onDelete != null) {
             IconButton(onClick = onDelete) {
                 Icon(Icons.Filled.Delete, "Delete",
@@ -110,10 +136,12 @@ private fun CategoryRow(cat: CategoryEntity, onDelete: (() -> Unit)?) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddCategorySheet(
+    parents: List<CategoryEntity>,
     onDismiss: () -> Unit,
-    onAdd: (name: String, iconKey: String, colorHex: String) -> Unit
+    onAdd: (name: String, iconKey: String, colorHex: String, parentId: Long?) -> Unit
 ) {
     var name     by remember { mutableStateOf("") }
+    var parent   by remember { mutableStateOf<CategoryEntity?>(null) }
     var colorHex by remember { mutableStateOf("#6C757D") }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -139,8 +167,10 @@ private fun AddCategorySheet(
                 modifier      = Modifier.fillMaxWidth(),
                 singleLine    = true
             )
+            com.expensetracker.ui.common.PickerField("Inside (optional)", parents.sortedBy { it.name.lowercase() }, parent, { it.name },
+                { parent = it }, Modifier.fillMaxWidth(), noneLabel = "Top level")
             Button(
-                onClick  = { if (name.isNotBlank()) onAdd(name.trim(), "other", colorHex) },
+                onClick  = { if (name.isNotBlank()) onAdd(name.trim(), parent?.iconKey ?: "other", colorHex, parent?.id) },
                 enabled  = name.isNotBlank(),
                 modifier = Modifier.fillMaxWidth()
             ) {

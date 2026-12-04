@@ -256,8 +256,10 @@ fun DashboardScreen(
             }
             items(state.budgets, key = { "budget_${it.id}" }) { budget ->
                 val cat   = if (budget.categoryId != null) catById[budget.categoryId] else null
+                // A parent's budget covers its sub-categories; a sub-category's covers just itself.
                 val spent = if (budget.categoryId != null)
-                    state.categorySpend.firstOrNull { it.categoryId == budget.categoryId }?.total ?: 0L
+                    state.categorySpend.firstOrNull { it.categoryId == budget.categoryId }?.total
+                        ?: state.rawCategorySpend[budget.categoryId] ?: 0L
                 else state.totalSpend
                 DashBudgetBar(
                     label = cat?.name ?: "Total",

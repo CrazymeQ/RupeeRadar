@@ -18,7 +18,10 @@ data class SurgeCategory(val categoryId: Long, val categoryName: String, val pct
 data class AnalyticsUiState(
     val timeframe: Timeframe               = Timeframe.ThisMonth,
     val dailySpend: List<DailySpend>       = emptyList(),
+    /** Rolled up to top-level categories (children inside their parent). */
     val categorySpend: List<CategorySum>   = emptyList(),
+    /** Per category as stored, for drill-down. */
+    val rawCategorySpend: Map<Long?, Long> = emptyMap(),
     val categories: List<CategoryEntity>   = emptyList(),
     val surges: List<SurgeCategory>        = emptyList(),
     val totalSpend: Long                   = 0L,     // paise, net of refunds
@@ -42,7 +45,8 @@ class AnalyticsViewModel(app: Application) : AndroidViewModel(app) {
             val spend    = container.spendRepository
             val daily    = spend.dailySpend(from, to)
             // Net-of-refund totals can dip below zero for a category; charts need > 0.
-            val catSpend = spend.spendByCategory(from, to).filter { it.total > 0 }
+            val raw      = spend.spendByCategory(from, to).associate { it.categoryId to it.total }
+            val catSpend = com.expensetracker.data.organize.CategoryTree.rollUp(raw, com.expensetracker.data.organize.CategoryTree.parentMap(cats)).map { (id, v) -> CategorySum(id, v) }.filter { it.total > 0 }
             val total    = spend.totalSpend(from, to)
             // Surge: look back 4 weeks from range end for weekly per-category data
             val lookbackStart = to - 28L * 24 * 3_600_000
@@ -53,6 +57,7 @@ class AnalyticsViewModel(app: Application) : AndroidViewModel(app) {
                     timeframe     = timeframe,
                     dailySpend    = daily,
                     categorySpend = catSpend.sortedByDescending { it.total },
+                    rawCategorySpend = raw,
                     categories    = cats,
                     surges        = surges,
                     totalSpend    = total,

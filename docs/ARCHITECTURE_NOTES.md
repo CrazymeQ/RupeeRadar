@@ -175,3 +175,11 @@ back to plain prefs), `AppLockPrefs`, `BiometricHelper`. Manifest has no INTERNE
 - Widget numbers come from `SpendRepository` (spend_view), like every other total. Filters only choose which rows are shown; day totals still sum spend_view rows for the shown ids.
 - `Linker.VERSION` = 2 (history re-run after the account-tail fix). Bump it when account/linking rules change.
 
+## 9. After Phase 6 (salary-day month, insights, organization — schema v6)
+
+- **Month**: `MonthCycle.startDay` (prefs `month_cycle`, loaded in `ExpenseApp.onCreate`) → `PayCycle.of(now, day)`. `Timeframe.ThisMonth.toRange()` uses it; Dashboard/Transactions/Analytics combine `MonthCycle.startDay` so they recompute on change. `MonthRange` is now calendar-only (labels). Tests use `MonthCycle.overrideForTest` (in-memory only, never the app's prefs).
+- **Pure**: `PayCycle`, `SalaryDetector`, `SpendPlan`, `Insights`, `ReportCard`, `Heatmap`, `PeriodCompare`, `CategoryTree`, `TagTotals`, `LedgerMath`, `GoalMath`.
+- **Android**: `InsightService` (plan/snapshot/salary/report from `SpendRepository.rows` — spend_view only), `ReportCardSender` (prefs `report_card`: `enabled`, `sent_for`; run from `RecurringWorker`), `LedgerService`, `GoalDao`. Widget reads `InsightService.plan` (same numbers as Home).
+- **Ledger rule**: an "owed to me" split part and a linked repayment are set to `TRANSFER` (the repayment also `isUserEdited`), so lending never shows as spend or income. Re-splitting / removing a split deletes only *unsettled* entries from the old parts.
+- **Categories**: one level of nesting (`CategoryTree.moveError`); roll-ups happen in view models from spend_view rows, never in SQL filters.
+

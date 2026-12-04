@@ -79,6 +79,32 @@ fun SettingsScreen(
             )
         }
 
+        item { SectionHeader("Organize") }
+        item {
+            SettingsItem(
+                icon    = Icons.Filled.Sell,
+                title   = "Tags",
+                summary = "Total spend per tag — trips, events",
+                onClick = { onNavigate(AppDestination.Tags) }
+            )
+        }
+        item {
+            SettingsItem(
+                icon    = Icons.Filled.People,
+                title   = "Lend & borrow",
+                summary = "Who owes you, whom you owe",
+                onClick = { onNavigate(AppDestination.Ledger) }
+            )
+        }
+        item {
+            SettingsItem(
+                icon    = Icons.Filled.Savings,
+                title   = "Savings goals",
+                summary = "Targets with progress",
+                onClick = { onNavigate(AppDestination.Goals) }
+            )
+        }
+
         item { SectionHeader("Budgets") }
         item {
             SettingsItem(

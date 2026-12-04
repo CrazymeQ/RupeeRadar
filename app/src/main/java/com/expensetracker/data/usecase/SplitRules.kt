@@ -6,7 +6,8 @@ import com.expensetracker.data.db.TransactionEntity
 /** Pure split logic: children must be positive and sum exactly to the parent. */
 object SplitRules {
 
-    data class Part(val amountPaise: Long, val categoryId: Long?, val note: String? = null)
+    /** [owedBy]: someone owes me this part (Phase 6) → a lend entry; the part becomes a transfer, not my spend. */
+    data class Part(val amountPaise: Long, val categoryId: Long?, val note: String? = null, val owedBy: String? = null)
 
     /** Null when valid, else a user-facing reason. */
     fun validate(parentPaise: Long, parts: List<Part>): String? = when {

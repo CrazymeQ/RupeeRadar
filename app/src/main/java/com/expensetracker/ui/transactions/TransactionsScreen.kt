@@ -216,7 +216,8 @@ fun TransactionsScreen(
             onUnmarkRecurring  = { vm.unmarkRecurring(tx) },
             onLink             = { vm.link(tx, it) },
             onDelete           = { vm.delete(listOf(tx.id)); sheetTxId = null },
-            onDismiss          = { sheetTxId = null }
+            onDismiss          = { sheetTxId = null },
+            owedBy             = vm.owedBySource.collectAsState().value
         )
     }
 

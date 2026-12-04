@@ -53,6 +53,11 @@ class TransactionsViewModel(app: Application) : AndroidViewModel(app) {
     private val _txFilter    = MutableStateFlow(com.expensetracker.data.filter.TxFilter())
     val savedFilters = container.savedFilters.all
 
+    /** Split part id → person who owes it (open lend entries), for the split dialog. */
+    val owedBySource: StateFlow<Map<Long, String>> = container.ledgerService.observeAll()
+        .map { list -> list.filter { it.settledAt == null && it.sourceTxnId != null }.associate { it.sourceTxnId!! to it.person } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
     /** Category change → "Always categorize?" sheet → Undo snackbar. */
     val categoryChange = CategoryChangeFlow(container.learnCategoryUseCase, viewModelScope)
 

@@ -38,6 +38,9 @@ sealed class AppDestination(val route: String) {
     object Unrecognized  : AppDestination("unrecognized")
     object CaptureHelp   : AppDestination("settings/capture_help")
     object CsvImport     : AppDestination("settings/csv_import")
+    object Tags          : AppDestination("settings/tags")
+    object Ledger        : AppDestination("settings/ledger")
+    object Goals         : AppDestination("settings/goals")
     object CardStatement : AppDestination("settings/cards/{accountId}") {
         fun route(accountId: Long) = "settings/cards/$accountId"
     }

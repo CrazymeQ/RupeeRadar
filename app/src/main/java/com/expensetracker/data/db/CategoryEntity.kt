@@ -2,6 +2,7 @@ package com.expensetracker.data.db
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
@@ -11,7 +12,7 @@ import androidx.room.PrimaryKey
  * cannot be deleted, only renamed/recolored. User-created categories have
  * [isSystem] = false and are fully editable.
  */
-@Entity(tableName = "categories")
+@Entity(tableName = "categories", indices = [Index("parent_id")])
 data class CategoryEntity(
 
     @PrimaryKey(autoGenerate = true)
@@ -36,5 +37,9 @@ data class CategoryEntity(
 
     /** true = shipped with the app; false = user-created. */
     @ColumnInfo(name = "is_system")
-    val isSystem: Boolean
+    val isSystem: Boolean,
+
+    /** Parent category (v6). Null = top-level. One level only: a child never has children. */
+    @ColumnInfo(name = "parent_id")
+    val parentId: Long? = null
 )

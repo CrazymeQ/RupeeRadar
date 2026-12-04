@@ -19,7 +19,8 @@ import com.expensetracker.data.recurring.RecurringDraft
 class TransactionEditor(
     private val txRepo: TransactionRepository,
     private val recurringRepository: RecurringRepository,
-    private val ignoredMessageDao: IgnoredMessageDao
+    private val ignoredMessageDao: IgnoredMessageDao,
+    private val ledgerDao: com.expensetracker.data.db.LedgerDao? = null
 ) {
 
     /** A deleted batch, kept in memory for the Undo snackbar. */
@@ -56,15 +57,32 @@ class TransactionEditor(
     /** Replaces any existing split of [parent]. Returns an error message or null. */
     suspend fun split(parent: TransactionEntity, parts: List<SplitRules.Part>): String? {
         SplitRules.validate(parent.amountPaise, parts)?.let { return it }
+        clearOwed(parent.id)
         txRepo.deleteChildren(parent.id)
-        txRepo.insertAll(SplitRules.buildChildren(parent, parts))
+        val ids = txRepo.insertAll(SplitRules.buildChildren(parent, parts))
+        // "Owed to me by …" parts: lent money is a transfer, recorded in the ledger.
+        parts.forEachIndexed { i, p ->
+            val person = p.owedBy?.trim()?.takeIf { it.isNotEmpty() } ?: return@forEachIndexed
+            val childId = ids.getOrNull(i)?.takeIf { it > 0 } ?: return@forEachIndexed
+            txRepo.getById(childId)?.let { txRepo.update(it.copy(type = TxnType.TRANSFER)) }
+            ledgerDao?.insert(com.expensetracker.data.db.LedgerEntryEntity(person = person,
+                direction = com.expensetracker.data.db.LedgerDirection.LENT, amountPaise = p.amountPaise,
+                occurredAt = parent.occurredAt, note = parent.merchant?.let { "Split of $it" }, sourceTxnId = childId))
+        }
         txRepo.update(parent.copy(isUserEdited = true, needsReview = false))
         return null
     }
 
     suspend fun removeSplit(parent: TransactionEntity) {
+        clearOwed(parent.id)
         txRepo.deleteChildren(parent.id)
         txRepo.update(parent.copy(isUserEdited = true))
+    }
+
+    /** Unsettled lend entries made from this parent's current split parts go with them. */
+    private suspend fun clearOwed(parentId: Long) {
+        val ids = txRepo.getChildren(parentId).map { it.id }
+        if (ids.isNotEmpty()) ledgerDao?.deleteOpenForSources(ids)
     }
 
     // ── Bulk / quick actions ─────────────────────────────────────────────────

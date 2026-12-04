@@ -18,6 +18,7 @@ import com.expensetracker.AppLog
  *       ([Migrations.MIGRATION_2_3])
  *  4 — recurring: kind, months_remaining, last_reminded_for, created_at ([Migrations.MIGRATION_3_4])
  *  5 — unrecognized_messages, sms_templates ([Migrations.MIGRATION_4_5])
+ *  6 — categories.parent_id, ledger_entries, savings_goals, goal_contributions ([Migrations.MIGRATION_5_6])
  *
  * Schema JSON files are exported to app/schemas/ for migration testing.
  */
@@ -34,10 +35,13 @@ import com.expensetracker.AppLog
         IgnoredMessageEntity::class,
         CardStatementEntity::class,
         UnrecognizedMessageEntity::class,
-        SmsTemplateEntity::class
+        SmsTemplateEntity::class,
+        LedgerEntryEntity::class,
+        SavingsGoalEntity::class,
+        GoalContributionEntity::class
     ],
     views = [SpendView::class],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 abstract class ExpenseDatabase : RoomDatabase() {
@@ -55,6 +59,8 @@ abstract class ExpenseDatabase : RoomDatabase() {
     abstract fun cardStatementDao(): CardStatementDao
     abstract fun unrecognizedDao(): UnrecognizedDao
     abstract fun smsTemplateDao(): SmsTemplateDao
+    abstract fun ledgerDao(): LedgerDao
+    abstract fun goalDao(): GoalDao
 
     companion object {
         private const val TAG = "ExpenseDatabase"

@@ -145,7 +145,7 @@ fun AppNavHost(pendingOpen: String? = null, onOpened: () -> Unit = {}) {
             }
 
             composable(AppDestination.Analytics.route) {
-                AnalyticsScreen()
+                AnalyticsScreen(onOpenTags = { navController.navigate(AppDestination.Tags.route) })
             }
 
             composable(AppDestination.Settings.route) {
@@ -213,6 +213,16 @@ fun AppNavHost(pendingOpen: String? = null, onOpened: () -> Unit = {}) {
 
             composable(AppDestination.CaptureHelp.route) {
                 com.expensetracker.ui.capture.CaptureHelpScreen(onBack = { navController.popBackStack() })
+            }
+
+            composable(AppDestination.Tags.route) {
+                com.expensetracker.ui.organize.TagsScreen(onBack = { navController.popBackStack() })
+            }
+            composable(AppDestination.Ledger.route) {
+                com.expensetracker.ui.organize.LedgerScreen(onBack = { navController.popBackStack() })
+            }
+            composable(AppDestination.Goals.route) {
+                com.expensetracker.ui.organize.GoalsScreen(onBack = { navController.popBackStack() })
             }
 
             composable(AppDestination.CsvImport.route) {

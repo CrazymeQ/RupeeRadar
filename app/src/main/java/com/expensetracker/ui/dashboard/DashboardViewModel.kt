@@ -43,7 +43,10 @@ data class DashboardUiState(
     val totalSpend: Long                            = 0L,      // paise, net of refunds
     val totalIncome: Long                           = 0L,
     val reviewCount: Int                            = 0,
+    /** Top categories, rolled up to parents (Phase 6). */
     val categorySpend: List<CategorySum>            = emptyList(),
+    /** Spend per category as stored (budgets on a sub-category use this). */
+    val rawCategorySpend: Map<Long, Long>           = emptyMap(),
     val categories: List<CategoryEntity>            = emptyList(),
     val budgets: List<BudgetEntity>                 = emptyList(),
     val recentTransactions: List<TransactionEntity> = emptyList(),
@@ -123,10 +126,12 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
                 spendRows.filter { it.occurredAt in from..to }.sumOf { it.amountPaise }
 
             val tfRows    = bankRows.filter { it.occurredAt in tfFrom..tfTo }
-            val catSpend  = tfRows
+            val rawCat    = tfRows
                 .filter { it.kind == SpendView.KIND_SPEND && it.categoryId != null }
                 .groupBy { it.categoryId!! }
-                .map { (catId, rows) -> CategorySum(catId, rows.sumOf { it.amountPaise }) }
+                .mapValues { (_, rows) -> rows.sumOf { it.amountPaise } }
+            val catSpend  = com.expensetracker.data.organize.CategoryTree.rollUp(rawCat.mapKeys { it.key as Long? }, com.expensetracker.data.organize.CategoryTree.parentMap(input.categories))
+                .map { (catId, total) -> CategorySum(catId, total) }
                 .filter { it.total > 0 }
                 .sortedByDescending { it.total }
 
@@ -151,6 +156,7 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
                 totalIncome        = tfRows.filter { it.kind == SpendView.KIND_INCOME }.sumOf { it.amountPaise },
                 reviewCount        = reviewCount,
                 categorySpend      = catSpend,
+                rawCategorySpend   = rawCat,
                 categories         = input.categories,
                 budgets            = input.budgets,
                 recentTransactions = recent,

@@ -1,10 +1,12 @@
 package com.expensetracker.ui.transactions
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FilterList
@@ -13,155 +15,127 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.expensetracker.data.db.AccountEntity
-import com.expensetracker.data.db.PaymentMethod
-import com.expensetracker.data.db.TxnType
+import com.expensetracker.data.db.CategoryEntity
+import com.expensetracker.data.filter.AccountChoices
+import com.expensetracker.data.filter.SortOrder
+import com.expensetracker.data.filter.Suggestion
 import com.expensetracker.data.filter.TxFilter
-import com.expensetracker.money.Money
+import com.expensetracker.data.filter.TypeGroup
+import com.expensetracker.data.organize.CategoryTree
 import com.expensetracker.ui.util.FormatUtils
 import com.expensetracker.ui.util.Labels
 
-/** Search box + "Filters" + saved filters row (spec Phase 5). */
-@OptIn(ExperimentalLayoutApi::class)
+/** The picked account as one name, however many stored rows it covers. */
+internal fun accountLabel(ids: Set<Long>, accounts: List<AccountEntity>): String? =
+    if (ids.isEmpty()) null
+    else AccountChoices.of(accounts).firstOrNull { it.ids == ids }?.label ?: "${ids.size} accounts"
+
+internal fun categoryName(id: Long, categories: List<CategoryEntity>) =
+    if (id == TxFilter.UNCATEGORISED) "Uncategorised"
+    else categories.firstOrNull { it.id == id }?.let { CategoryTree.displayName(it, categories) } ?: "Category"
+
+/**
+ * Search box and filter button, with what is applied shown underneath as chips that
+ * remove themselves when tapped (docs/UI_REQUIREMENTS.md). [query] is passed apart from
+ * [filter] so the text field updates the instant a key is typed.
+ */
 @Composable
 fun TxFilterBar(
+    query: String,
     filter: TxFilter,
     resultCount: Int,
     saved: Map<String, TxFilter>,
+    categories: List<CategoryEntity>,
     accounts: List<AccountEntity>,
+    suggestions: List<Suggestion>,
+    inGraphSelection: Boolean,
+    onQuery: (String) -> Unit,
     onChange: (TxFilter) -> Unit,
     onSave: (String) -> Unit,
-    onDeleteSaved: (String) -> Unit
+    onDeleteSaved: (String) -> Unit,
 ) {
     var sheet by remember { mutableStateOf(false) }
-    var naming by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf<String?>(null) }
+    val focus = LocalFocusManager.current
+    var typing by remember { mutableStateOf(false) }
+    // Back leaves the search (and filters) for the plain list first. Inside a selection made
+    // on Home's graph only the search is undone; the next Back returns Home.
+    BackHandler(enabled = typing || query.isNotEmpty() || (!inGraphSelection && filter.activeCount > 0)) {
+        focus.clearFocus()
+        if (!inGraphSelection) onChange(TxFilter()) else if (query.isNotEmpty()) onQuery("")
+    }
     Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
-                value = filter.text, onValueChange = { onChange(filter.copy(text = it)) },
-                placeholder = { Text("Search merchant, note, #tag") }, singleLine = true,
+                value = query, onValueChange = onQuery,
+                placeholder = { Text("Name, amount, date, account…", maxLines = 1) }, singleLine = true,
                 leadingIcon = { Icon(Icons.Filled.Search, null) },
-                trailingIcon = if (filter.text.isNotEmpty()) ({ IconButton(onClick = { onChange(filter.copy(text = "")) }) { Icon(Icons.Filled.Close, "Clear search") } }) else null,
-                modifier = Modifier.weight(1f)
+                trailingIcon = if (query.isNotEmpty()) ({ IconButton(onClick = { onQuery("") }) { Icon(Icons.Filled.Close, "Clear search") } }) else null,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+                modifier = Modifier.weight(1f).onFocusChanged { typing = it.isFocused }
             )
             Spacer(Modifier.width(8.dp))
             BadgedBox(badge = { if (filter.activeCount > 0) Badge { Text("${filter.activeCount}") } }) {
-                FilledTonalIconButton(onClick = { sheet = true }) { Icon(Icons.Filled.FilterList, "Filters") }
+                FilledTonalIconButton(onClick = { focus.clearFocus(); sheet = true }) { Icon(Icons.Filled.FilterList, "Filters") }
             }
         }
-        if (saved.isNotEmpty() || !filter.isEmpty) Row(
-            Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically
+        // Names from the user's own entries that complete what is typed.
+        if (typing && query.isNotBlank() && suggestions.isNotEmpty()) Surface(
+            Modifier.fillMaxWidth().padding(top = 4.dp), shape = MaterialTheme.shapes.medium, tonalElevation = 3.dp
         ) {
-            saved.forEach { (name, f) ->
-                FilterChip(selected = f == filter, onClick = { onChange(if (f == filter) TxFilter() else f) }, label = { Text(name) })
-            }
-            if (!filter.isEmpty) {
-                AssistChip(onClick = { naming = true }, label = { Text("Save filter") })
-                AssistChip(onClick = { onChange(TxFilter()) }, label = { Text("Clear") })
-                Text("$resultCount found", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
-    if (sheet) TxFilterSheet(filter, accounts, onApply = { onChange(it); sheet = false }, onDismiss = { sheet = false },
-        savedNames = saved.keys.toList(), onDeleteSaved = { confirmDelete = it })
-    if (naming) NameDialog(onSave = { onSave(it); naming = false }, onDismiss = { naming = false })
-    confirmDelete?.let { n ->
-        AlertDialog(onDismissRequest = { confirmDelete = null }, title = { Text("Delete \"$n\"?") },
-            confirmButton = { TextButton(onClick = { onDeleteSaved(n); confirmDelete = null }) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text("Cancel") } })
-    }
-}
-
-@Composable
-private fun NameDialog(onSave: (String) -> Unit, onDismiss: () -> Unit) {
-    var name by remember { mutableStateOf("") }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Save filter") },
-        text = { OutlinedTextField(name, { name = it.take(30) }, label = { Text("Name") }, singleLine = true) },
-        confirmButton = { TextButton(onClick = { onSave(name) }, enabled = name.isNotBlank()) { Text("Save") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
-}
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable
-private fun TxFilterSheet(
-    initial: TxFilter, accounts: List<AccountEntity>, onApply: (TxFilter) -> Unit, onDismiss: () -> Unit,
-    savedNames: List<String>, onDeleteSaved: (String) -> Unit
-) {
-    var f by remember { mutableStateOf(initial) }
-    var minText by remember { mutableStateOf(f.minPaise?.let(Money::toPlainRupees).orEmpty()) }
-    var maxText by remember { mutableStateOf(f.maxPaise?.let(Money::toPlainRupees).orEmpty()) }
-    var dateDialog by remember { mutableStateOf<String?>(null) }
-    val day = 86_400_000L
-
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Filters", style = MaterialTheme.typography.titleLarge)
-
-            Text("Amount (₹)", style = MaterialTheme.typography.labelLarge)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val kb = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-                OutlinedTextField(minText, { v -> minText = v.filter { it.isDigit() || it == '.' } }, label = { Text("Min") },
-                    singleLine = true, keyboardOptions = kb, modifier = Modifier.weight(1f))
-                OutlinedTextField(maxText, { v -> maxText = v.filter { it.isDigit() || it == '.' } }, label = { Text("Max") },
-                    singleLine = true, keyboardOptions = kb, modifier = Modifier.weight(1f))
-            }
-
-            Text("Dates (overrides the period tabs)", style = MaterialTheme.typography.labelLarge)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(onClick = { dateDialog = "from" }) { Text(f.fromMs?.let { "From " + FormatUtils.formatFullDate(it) } ?: "From") }
-                OutlinedButton(onClick = { dateDialog = "to" }) { Text(f.toMs?.let { "To " + FormatUtils.formatFullDate(it) } ?: "To") }
-                if (f.hasDateRange) TextButton(onClick = { f = f.copy(fromMs = null, toMs = null) }) { Text("Clear") }
-            }
-
-            Text("Type", style = MaterialTheme.typography.labelLarge)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TxnType.entries.forEach { t ->
-                    FilterChip(t in f.types, { f = f.copy(types = f.types.toggle(t)) }, { Text(Labels.type(t)) })
-                }
-            }
-            Text("Method", style = MaterialTheme.typography.labelLarge)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                PaymentMethod.entries.forEach { m ->
-                    FilterChip(m in f.methods, { f = f.copy(methods = f.methods.toggle(m)) }, { Text(Labels.method(m)) })
-                }
-            }
-            if (accounts.isNotEmpty()) {
-                Text("Account", style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    accounts.filter { !it.isHidden }.forEach { a ->
-                        FilterChip(a.id in f.accountIds, { f = f.copy(accountIds = f.accountIds.toggle(a.id)) },
-                            { Text(a.nickname ?: "${a.institution} ${if (a.last4.isNotEmpty()) "••${a.last4}" else ""}".trim()) })
+            Column {
+                suggestions.forEach { s ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onQuery(s.fill); focus.clearFocus() }
+                            .heightIn(min = 48.dp).padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(s.term.label, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
+                        Text("${s.term.kind} · ${s.term.count}", Modifier.padding(start = 12.dp), maxLines = 1,
+                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
-            if (savedNames.isNotEmpty()) {
-                Text("Saved filters (tap to delete)", style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    savedNames.forEach { n -> InputChip(false, { onDeleteSaved(n) }, { Text(n) }, trailingIcon = { Icon(Icons.Filled.Close, "Delete", Modifier.size(16.dp)) }) }
+        }
+        if (filter.activeCount > 0) Row(
+            Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (filter.sort != SortOrder.NEWEST) Applied(filter.sort.label) { onChange(filter.copy(sort = SortOrder.NEWEST)) }
+            filter.categoryId?.let { Applied(categoryName(it, categories)) { onChange(filter.copy(categoryId = null)) } }
+            if (filter.types.isNotEmpty()) Applied(TypeGroup.of(filter.types)?.label ?: filter.types.joinToString { Labels.type(it) }) {
+                onChange(filter.copy(types = emptySet()))
+            }
+            filter.methods.forEach { m -> Applied(Labels.method(m)) { onChange(filter.copy(methods = filter.methods - m)) } }
+            accountLabel(filter.accountIds, accounts)?.let { Applied(it) { onChange(filter.copy(accountIds = emptySet())) } }
+            if (filter.minPaise != null || filter.maxPaise != null) {
+                val low = filter.minPaise?.let(FormatUtils::formatInr)
+                val high = filter.maxPaise?.let(FormatUtils::formatInr)
+                Applied(if (low != null && high != null) "$low – $high" else low?.let { "From $it" } ?: "Up to $high") {
+                    onChange(filter.copy(minPaise = null, maxPaise = null))
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { onApply(TxFilter(text = initial.text)) }, modifier = Modifier.weight(1f)) { Text("Reset") }
-                Button(onClick = {
-                    onApply(f.copy(minPaise = Money.parseToPaise(minText)?.takeIf { it > 0 }, maxPaise = Money.parseToPaise(maxText)?.takeIf { it > 0 }))
-                }, modifier = Modifier.weight(1f)) { Text("Apply") }
+            if (filter.hasDateRange) Applied(listOfNotNull(filter.fromMs, filter.toMs).joinToString(" – ") { FormatUtils.formatFullDate(it).substringBefore(',') }) {
+                onChange(filter.copy(fromMs = null, toMs = null))
             }
+            TextButton(onClick = { onChange(TxFilter(text = query)) }) { Text("Clear all") }
         }
     }
-    when (dateDialog) {
-        "from" -> DateDialog(f.fromMs ?: System.currentTimeMillis(), { f = f.copy(fromMs = startOfDay(it)) }, { dateDialog = null })
-        "to"   -> DateDialog(f.toMs ?: System.currentTimeMillis(), { f = f.copy(toMs = startOfDay(it) + day - 1) }, { dateDialog = null })
-    }
+    if (sheet) TxFilterSheet(
+        filter, resultCount, saved, categories, accounts,
+        onChange = onChange, onSave = onSave, onDeleteSaved = onDeleteSaved, onDismiss = { sheet = false }
+    )
 }
 
-private fun <T> Set<T>.toggle(v: T) = if (v in this) this - v else this + v
+@Composable
+private fun Applied(label: String, onRemove: () -> Unit) {
+    InputChip(selected = true, onClick = onRemove, label = { Text(label, maxLines = 1) },
+        trailingIcon = { Icon(Icons.Filled.Close, "Remove $label", Modifier.size(16.dp)) })
+}
 
-private fun startOfDay(ms: Long): Long = java.util.Calendar.getInstance().apply {
-    timeInMillis = ms; set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
-    set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
-}.timeInMillis

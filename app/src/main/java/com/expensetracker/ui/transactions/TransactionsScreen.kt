@@ -12,11 +12,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
@@ -69,6 +67,12 @@ fun TransactionsScreen(
     var bulkDialog by remember { mutableStateOf<String?>(null) }
 
     val isMultiSelect = state.selectedIds.isNotEmpty()
+    val sorted = state.filter.sort != com.expensetracker.data.filter.SortOrder.NEWEST
+    // A new order starts at the top; returning to the tab keeps the place.
+    var shownSort by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(state.filter.sort.name) }
+    LaunchedEffect(state.filter.sort, state.isLoading) {
+        if (!state.isLoading && shownSort != state.filter.sort.name) { shownSort = state.filter.sort.name; listState.scrollToItem(0) }
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -94,11 +98,16 @@ fun TransactionsScreen(
             }
         }
     ) { innerPadding ->
+        Column(Modifier.fillMaxSize().padding(innerPadding)) {
+        // Search and filters stay put above the list, so typing never loses the field.
+        val saved by vm.savedFilters.collectAsState()
+        val suggestions by vm.suggestions.collectAsState()
+        TxFilterBar(vm.query, state.filter, state.resultCount, saved, state.categories, state.accounts, suggestions,
+            inGraphSelection = state.drill != null,
+            onQuery = vm::search, onChange = vm::setTxFilter, onSave = vm::saveFilter, onDeleteSaved = vm::deleteSavedFilter)
         LazyColumn(
             state          = listState,
-            modifier       = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
+            modifier       = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 96.dp)   // clears the + button
         ) {
             // ── Selection made on Home's graph ────────────────────────────────
@@ -123,42 +132,24 @@ fun TransactionsScreen(
                 }
             }
 
-            // ── Timeframe selector ────────────────────────────────────────────
+            // ── Period tabs, always there: a search starts on all dates ───────
             item(key = "timeframe_selector") {
-                TimeframeSelector(
-                    selected  = state.timeframe,
-                    onSelect  = { vm.setTimeframe(it) },
-                    modifier  = Modifier.fillMaxWidth()
-                )
-            }
-
-            // ── Search + filters (Phase 5) ────────────────────────────────────
-            item(key = "search_filters") {
-                val saved by vm.savedFilters.collectAsState()
-                TxFilterBar(state.filter, state.resultCount, saved, state.accounts,
-                    onChange = vm::setTxFilter, onSave = vm::saveFilter, onDeleteSaved = vm::deleteSavedFilter)
-            }
-
-            // ── Category filter chips ─────────────────────────────────────────
-            if (state.drill == null) item(key = "category_filter") {
-                Row(
-                    modifier  = Modifier
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilterChip(
-                        selected = state.filterCategoryId == null,
-                        onClick  = { vm.setFilter(null) },
-                        label    = { Text("All") }
+                val searching = state.drill == null && vm.query.isNotBlank()
+                Column {
+                    TimeframeSelector(
+                        selected = when {
+                            state.filter.hasDateRange -> null
+                            searching -> state.searchPeriod
+                            else -> state.timeframe
+                        },
+                        onSelect = { vm.setTimeframe(it) },
+                        modifier = Modifier.fillMaxWidth(),
+                        onAllDates = if (searching) vm::searchAllDates else null
                     )
-                    state.categories.forEach { cat ->
-                        FilterChip(
-                            selected = state.filterCategoryId == cat.id,
-                            onClick  = { vm.setFilter(if (state.filterCategoryId == cat.id) null else cat.id) },
-                            label    = { Text(cat.name) }
-                        )
-                    }
+                    if (vm.query.isNotBlank() || state.filter.hasDateRange) Text(
+                        "${state.resultCount} result${if (state.resultCount != 1) "s" else ""}",
+                        Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
 
@@ -177,7 +168,7 @@ fun TransactionsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                FormatUtils.formatDayHeader(epochMs),
+                                if (sorted) dayKey else FormatUtils.formatDayHeader(epochMs),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -205,7 +196,8 @@ fun TransactionsScreen(
                             if (isMultiSelect) vm.toggleSelect(tx.id)
                             else sheetTxId = tx.id
                         },
-                        onLongClick = { vm.toggleSelect(tx.id) }
+                        onLongClick = { vm.toggleSelect(tx.id) },
+                        showDate   = sorted
                     )
                     }
                     HorizontalDivider(thickness = 0.5.dp,
@@ -215,14 +207,18 @@ fun TransactionsScreen(
 
             if (state.groupedByDay.isEmpty() && !state.isLoading) {
                 item(key = "empty_state") {
+                    val narrowed = !state.filter.isEmpty
                     com.expensetracker.ui.common.EmptyState(
                         icon  = Icons.Filled.ReceiptLong,
-                        title = "Nothing in ${state.timeframe.label}",
-                        body  = "Spends from your bank and UPI messages show up here on their own. " +
-                                "Add a cash spend with +, or pick a longer period above. If you searched or filtered, clear it to see everything."
+                        title = if (narrowed) "No matches" else "Nothing in ${state.timeframe.label}",
+                        body  = if (narrowed) "Nothing fits this search and these filters."
+                                else "Spends from your bank and UPI messages show up here on their own. Add a cash spend with +, or pick a longer period above.",
+                        actionLabel = if (narrowed) "Clear search and filters" else null,
+                        onAction = if (narrowed) ({ vm.setTxFilter(com.expensetracker.data.filter.TxFilter()) }) else null
                     )
                 }
             }
+        }
         }
     }
 
@@ -240,14 +236,9 @@ fun TransactionsScreen(
             splitChildren      = state.childrenByParent[tx.id].orEmpty(),
             linkedTx           = linked,
             loadLinkCandidates = { vm.linkCandidates(tx) },
-            loadDuplicateCandidates = { vm.duplicateCandidates(tx) },
-            onMarkDuplicate    = { other -> vm.mergeDuplicate(tx, other) },
             onSave             = { edited -> vm.save(tx, edited); sheetTxId = null },
             onSplit            = { parts -> vm.split(tx, parts) },
             onRemoveSplit      = { vm.removeSplit(tx) },
-            onSetExcluded      = { vm.setExcluded(listOf(tx.id), it) },
-            onMarkRecurring    = { vm.markRecurring(tx, it) },
-            onUnmarkRecurring  = { vm.unmarkRecurring(tx) },
             onLink             = { vm.link(tx, it) },
             onDelete           = { vm.delete(listOf(tx.id)); sheetTxId = null },
             onDismiss          = { sheetTxId = null },
@@ -306,7 +297,9 @@ internal fun TxListItem(
     splitCount: Int,
     isSelected: Boolean,
     onClick: () -> Unit,
-    onLongClick: () -> Unit
+    onLongClick: () -> Unit,
+    /** Show the date instead of the time, for lists that aren't grouped by day. */
+    showDate: Boolean = false
 ) {
     val ui = if (category != null) categoryUi(category.iconKey, category.colorHex) else null
     val badge = Labels.badge(tx.type, tx.status)
@@ -324,7 +317,7 @@ internal fun TxListItem(
                 }
             )
             Text(
-                text  = FormatUtils.formatTime(tx.occurredAt),
+                text  = if (showDate) FormatUtils.formatDayHeader(tx.occurredAt) else FormatUtils.formatTime(tx.occurredAt),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -336,7 +329,7 @@ internal fun TxListItem(
                 contentDescription = com.expensetracker.ui.common.A11yText.row(
                     tx.merchant, tx.isDebit, FormatUtils.formatInr(tx.amountPaise),
                     category?.name ?: if (tx.needsReview) "needs review" else "uncategorised",
-                    FormatUtils.formatTime(tx.occurredAt), badge,
+                    if (showDate) FormatUtils.formatDayHeader(tx.occurredAt) else FormatUtils.formatTime(tx.occurredAt), badge,
                     listOfNotNull("split in $splitCount".takeIf { splitCount > 0 }, "excluded from stats".takeIf { tx.excludeFromStats },
                         "selected".takeIf { isSelected }).joinToString(", "))
             }

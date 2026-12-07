@@ -14,10 +14,12 @@ data class SpendDrill(
     val title: String,
     /** Top-level category ids ([UNCATEGORISED] for none); null = every category. */
     val categories: Set<Long>? = null,
+    /** Only these rows (e.g. one merchant's); null = no restriction. */
+    val ids: Set<Long>? = null,
 ) {
     /** The spend rows behind the number: split parts and netted refunds included. */
     fun rows(all: List<SpendView>, parentOf: Map<Long, Long?>): List<SpendView> = all.filter { row ->
-        row.kind == SpendView.KIND_SPEND && row.occurredAt in from..to &&
+        row.kind == SpendView.KIND_SPEND && row.occurredAt in from..to && (ids == null || row.id in ids) &&
             (categories == null || (row.categoryId?.let { CategoryTree.topOf(it, parentOf) } ?: UNCATEGORISED) in categories)
     }
 

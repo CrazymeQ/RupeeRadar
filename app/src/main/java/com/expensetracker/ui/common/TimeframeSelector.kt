@@ -18,9 +18,11 @@ import com.expensetracker.ui.util.Timeframe
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TimeframeSelector(
-    selected: Timeframe,
+    /** Null = no period, i.e. "All dates" (only offered with [onAllDates]). */
+    selected: Timeframe?,
     onSelect: (Timeframe) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onAllDates: (() -> Unit)? = null
 ) {
     var showPicker by remember { mutableStateOf(false) }
 
@@ -30,6 +32,7 @@ fun TimeframeSelector(
             .padding(horizontal = 16.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        if (onAllDates != null) FilterChip(selected = selected == null, onClick = onAllDates, label = { Text("All dates") })
         Timeframe.presets.forEach { tf ->
             FilterChip(
                 selected = selected == tf,

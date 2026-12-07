@@ -19,6 +19,30 @@ class TxFilterTest {
         merchantKey = key, accountTail = null, accountId = acc, categoryId = cat, confidence = 1f, needsReview = false,
         direction = Direction.DEBIT, type = type, method = method, note = note, tags = tags, hash = "h$id")
 
+    @Test fun sortIsSavedAndOldSavedFiltersStillLoad() {
+        val f = TxFilter(sort = SortOrder.LOWEST)
+        assertEquals(f, TxFilter.decode(TxFilter.encode(f)))
+        val old = TxFilter.encode(TxFilter("a")).substringBeforeLast('\u001F')
+        assertEquals(TxFilter("a"), TxFilter.decode(old))
+    }
+
+    @Test fun textFindsCategoryNameAndExactAmount() {
+        val t = tx(1, "Swiggy", paise = 45_050)
+        assertTrue(TxFilter(text = "food").matches(t, "Food & Dining"))
+        assertFalse(TxFilter(text = "food").matches(t))
+        listOf("450", "450.50", "₹450").forEach { assertTrue(it, TxFilter(text = it).matches(t)) }
+        listOf("45", "4505", "450.5.0", "450.00").forEach { assertFalse(it, TxFilter(text = it).matches(t)) }
+        assertTrue(TxFilter(text = "1,200").matches(tx(2, "X", paise = 120_000)))
+    }
+
+    @Test fun categoryIncludesSubCategoriesAndUncategorised() {
+        val parents = mapOf(31L to 3L)
+        assertTrue(TxFilter(categoryId = 3).matches(tx(1, "A", cat = 31), parentOf = parents))
+        assertFalse(TxFilter(categoryId = 31).matches(tx(1, "A", cat = 3), parentOf = parents))
+        assertTrue(TxFilter(categoryId = TxFilter.UNCATEGORISED).matches(tx(1, "A", cat = null)))
+        assertFalse(TxFilter(categoryId = TxFilter.UNCATEGORISED).matches(tx(1, "A", cat = 3)))
+    }
+
     @Test fun textMatchesMerchantNoteTagsOnly() {
         val f = TxFilter(text = "goa")
         assertTrue(f.matches(tx(1, "Goa Cafe"))); assertTrue(f.matches(tx(2, "X", note = "trip to goa")))

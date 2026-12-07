@@ -26,7 +26,12 @@ object FormatUtils {
     fun formatShortDate(epochMs: Long): String = shortDateFmt.format(Date(epochMs))
 
     /** "Mon, 3 Nov" */
-    fun formatDayHeader(epochMs: Long): String = dayDateFmt.format(Date(epochMs))
+    fun formatDayHeader(epochMs: Long): String {
+        // Search spans years, so older days carry theirs.
+        val year = java.util.Calendar.getInstance().apply { timeInMillis = epochMs }.get(java.util.Calendar.YEAR)
+        val suffix = if (year != java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)) " $year" else ""
+        return dayDateFmt.format(Date(epochMs)) + suffix
+    }
 
     /** "3 Nov 2023, 4:30 PM" */
     fun formatFullDate(epochMs: Long): String = fullDateFmt.format(Date(epochMs))

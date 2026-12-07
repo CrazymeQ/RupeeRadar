@@ -1,250 +1,205 @@
 package com.expensetracker.ui.analytics
 
-import com.expensetracker.money.Money
 import android.content.Context
 import android.content.Intent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.expensetracker.data.db.CategoryEntity
-import com.expensetracker.data.db.CategorySum
-import com.expensetracker.ui.common.TimeframeSelector
+import com.expensetracker.data.filter.SpendDrill
+import com.expensetracker.data.insights.AnalyticsReport
+import com.expensetracker.data.insights.ReportUnit
+import com.expensetracker.data.insights.ReportWindow
+import com.expensetracker.money.Money
+import com.expensetracker.ui.theme.SemDanger
 import com.expensetracker.ui.util.FormatUtils
+import com.expensetracker.ui.util.HomePeriod
+import com.expensetracker.ui.util.PeriodUnit
 import java.io.File
-import java.io.FileWriter
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
+/** Four questions: how fast, how it compares by month, where it went, who was paid. */
 @Composable
 fun AnalyticsScreen(
     onOpenTags: () -> Unit = {},
-    vm: AnalyticsViewModel = viewModel(),
-    extras: AnalyticsExtrasViewModel = viewModel(),
-    insightsVm: com.expensetracker.ui.insights.InsightsViewModel = viewModel()
+    onShowTransactions: (SpendDrill) -> Unit = {},
+    vm: AnalyticsViewModel = viewModel()
 ) {
-    val state   by vm.uiState.collectAsState()
+    val state by vm.uiState.collectAsState()
     val context = LocalContext.current
-    val catById = state.categories.associateBy { it.id }
-    var drill by remember { mutableStateOf<Long?>(null) }
-
-    if (state.isLoading) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
-        }
+    val window = state.window
+    val report = state.report
+    if (window == null || report == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         return
     }
+    val byId = state.categories.associateBy { it.id }
+    fun categoryName(id: Long) = byId[id]?.name ?: "Uncategorised"
+    val label = periodLabel(state, window)
+    val year = state.unit == ReportUnit.YEAR
+    val thisName = if (window.isCurrent) (if (year) "Last 12 months" else "This month") else "Shown"
+    val beforeName = if (year) "Year before" else "Month before"
+    fun open(title: String, categories: Set<Long>? = null, from: Long = window.from, to: Long = window.to) =
+        onShowTransactions(SpendDrill(from, to, title, categories))
 
     LazyColumn(
-        modifier       = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 96.dp)
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        // ── Timeframe selector ────────────────────────────────────────────────
-        item(key = "timeframe_selector") {
-            TimeframeSelector(
-                selected = state.timeframe,
-                onSelect = { vm.setTimeframe(it) },
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-
-        // ── Surge badges ──────────────────────────────────────────────────────
-        if (state.surges.isNotEmpty()) {
-            item(key = "surge_title") {
-                Text("Spending Surges",
-                    style    = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp))
-            }
-            item(key = "surge_chips") {
-                Row(
-                    modifier  = Modifier
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    state.surges.forEach { surge ->
-                        AssistChip(
-                            onClick      = {},
-                            label        = { Text("${surge.categoryName} +${surge.pctIncrease}%") },
-                            leadingIcon  = {
-                                Icon(Icons.Filled.TrendingUp, null,
-                                    tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.size(16.dp))
-                            },
-                            colors       = AssistChipDefaults.assistChipColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                                labelColor     = MaterialTheme.colorScheme.onErrorContainer
-                            )
-                        )
+        item(key = "period") {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ReportUnit.entries.forEach { unit ->
+                        FilterChip(state.unit == unit, { vm.setUnit(unit) }, { Text(unit.label) }, Modifier.padding(end = 8.dp))
+                    }
+                    Spacer(Modifier.weight(1f))
+                    IconButton(onClick = { exportCsv(context, report, ::categoryName) }) { Icon(Icons.Filled.Share, "Export CSV") }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { vm.shift(-1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Earlier") }
+                    Text(label, Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleSmall)
+                    IconButton(onClick = { vm.shift(1) }, enabled = state.offset < 0) {
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Later")
                     }
                 }
             }
         }
 
-        // ── Phase 6: insights, calendar, comparison ──────────────────────────
-        item(key = "insights") { com.expensetracker.ui.insights.InsightCards(insightsVm, "Insights this month") }
-        item(key = "heatmap") { SpendHeatmap(extras) }
-        item(key = "compare") { PeriodComparison(extras, catById) }
-        item(key = "tags_link") {
-            TextButton(onClick = onOpenTags, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Spend by tag (trips, events) ›") }
-        }
-
-        // ── Charts (Compose Canvas, Phase 7) ──────────────────────────────────
-        item(key = "trend_chart") {
-            val pts = state.dailySpend.map { com.expensetracker.ui.charts.LinePoint(it.day.substring(8), it.total, dayTip(it.day)) }
-            com.expensetracker.ui.charts.ChartFrame("Daily spend", pts.map { com.expensetracker.ui.charts.ChartRow(it.tip, it.paise) }) {
-                if (pts.isEmpty()) EmptyChart("No spend data for ${state.timeframe.label}")
-                else com.expensetracker.ui.charts.SpendLineChart(pts)
-            }
-        }
-        item(key = "pie_chart") {
-            val slices = com.expensetracker.ui.charts.ChartMath.slices(state.categorySpend.map { it.total }).map { sl ->
-                val cat = sl.index?.let { catById[state.categorySpend[it].categoryId] }
-                com.expensetracker.ui.charts.DonutSlice(
-                    if (sl.index == null) "Other" else cat?.name ?: "Uncategorised", sl.value,
-                    cat?.let { com.expensetracker.ui.common.categoryUi(it.iconKey, it.colorHex).color } ?: Color.Gray)
-            }
-            com.expensetracker.ui.charts.ChartFrame("Spend by category",
-                slices.map { com.expensetracker.ui.charts.ChartRow(it.label, it.paise, "${com.expensetracker.ui.charts.ChartMath.percent(it.paise, state.totalSpend)}%") }) {
-                if (slices.isEmpty()) EmptyChart("No category data for ${state.timeframe.label}")
-                else com.expensetracker.ui.charts.SpendDonut(slices)
-            }
-        }
-        item(key = "bar_chart") {
-            val bars = state.categorySpend.map { sum ->
-                val cat = catById[sum.categoryId]
-                com.expensetracker.ui.charts.Bar(cat?.name ?: "Uncategorised", sum.total,
-                    cat?.let { com.expensetracker.ui.common.categoryUi(it.iconKey, it.colorHex).color } ?: Color.Gray)
-            }
-            if (bars.isNotEmpty()) com.expensetracker.ui.charts.ChartFrame("Category breakdown",
-                bars.map { com.expensetracker.ui.charts.ChartRow(it.label, it.paise) }) {
-                com.expensetracker.ui.charts.SpendBars(bars) { i ->
-                    val id = state.categorySpend[i].categoryId
-                    if (id != null && com.expensetracker.data.organize.CategoryTree.hasChildren(id, state.categories)) drill = id
+        // 1. How fast, and the answer in one sentence.
+        item(key = "pace") {
+            Section("Spent ${FormatUtils.formatInr(report.spend)}") {
+                Text(headline(report, window, year), style = MaterialTheme.typography.bodyMedium)
+                PaceChart(
+                    report.running, report.previousRunning,
+                    pointName = { i ->
+                        if (year) window.current.getOrNull(i)?.let { monthName(it.end) } ?: "" else "day ${i + 1}"
+                    },
+                    nowLabel = thisName, beforeLabel = beforeName
+                )
+                report.forecast?.let {
+                    Text("Likely total: about ${FormatUtils.formatInr(it)}, if the rest goes like the ${beforeName.lowercase()}.",
+                        style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
 
-        // ── Tabular view ──────────────────────────────────────────────────────
-        item(key = "breakdown_header") {
-            Row(
-                modifier              = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 8.dp, top = 16.dp, bottom = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment     = Alignment.CenterVertically
-            ) {
-                Text("Breakdown", style = MaterialTheme.typography.titleSmall)
-                IconButton(onClick = { exportCsv(context, state.categorySpend, catById) }) {
-                    Icon(Icons.Filled.Share, "Export CSV")
+        // 2. Money in against money out, month by month.
+        item(key = "trend") {
+            Section("Money in and out") {
+                val left = report.income - report.spend
+                Text(
+                    if (report.income == 0L) "No income recorded in this period."
+                    else "Received ${FormatUtils.formatInr(report.income)} · " +
+                        if (left >= 0) "${FormatUtils.formatInr(left)} left over" else "${FormatUtils.formatInr(-left)} more spent than received",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                TrendChart(report.trend, window.from) { bar ->
+                    open("Spending · ${monthName(bar.cycle.end)}", from = bar.cycle.start, to = bar.cycle.end)
+                }
+                if (report.bills > 0 && report.spend > 0) Text(
+                    "Recurring bills ${FormatUtils.formatInr(report.bills)} · everything else " +
+                        FormatUtils.formatInr(report.spend - report.bills),
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+
+        // 3. Where it went, and what changed.
+        item(key = "categories") {
+            Section("Where it went") {
+                if (report.categories.isEmpty()) Muted("No spending in this period.")
+                val top = report.categories.firstOrNull()?.paise ?: 1L
+                Column {
+                    report.categories.forEach { line ->
+                        val change = line.paise - line.previousPaise
+                        BarRow(
+                            categoryName(line.id), line.paise, top,
+                            color = byId[line.id]?.let { com.expensetracker.ui.common.categoryUi(it.iconKey, it.colorHex).color } ?: Color.Gray,
+                            note = when {
+                                line.previousPaise <= 0 -> "new"
+                                change > 0 -> "▲ ${shortRupees(change)}"
+                                change < 0 -> "▼ ${shortRupees(-change)}"
+                                else -> null
+                            },
+                            noteColor = if (change > 0 && line.previousPaise > 0) SemDanger else MaterialTheme.colorScheme.onSurfaceVariant
+                        ) { open("${categoryName(line.id)} · $label", setOf(line.id)) }
+                    }
+                }
+                if (report.categories.isNotEmpty()) Muted("▲▼ against the ${beforeName.lowercase()}" +
+                    if (window.isCurrent) " by the same date" else "")
+            }
+        }
+
+        // 4. Who was paid the most.
+        if (report.merchants.isNotEmpty()) item(key = "merchants") {
+            Section("Paid the most to") {
+                val top = report.merchants.first().paise
+                Column {
+                    report.merchants.forEach { m ->
+                        BarRow(m.name, m.paise, top, MaterialTheme.colorScheme.primary) {
+                            onShowTransactions(SpendDrill(window.from, window.to, "${m.name} · $label", ids = m.rowIds))
+                        }
+                    }
                 }
             }
         }
-        item(key = "breakdown_col_header") {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
-                .background(MaterialTheme.colorScheme.surfaceVariant)) {
-                Text("Category", Modifier.weight(1f),
-                    style = MaterialTheme.typography.labelMedium)
-                Text("Amount",
-                    style = MaterialTheme.typography.labelMedium)
-            }
-        }
-        items(state.categorySpend, key = { "cat_breakdown_${it.categoryId}" }) { sum ->
-            val cat = catById[sum.categoryId]
-            val hasKids = cat != null && com.expensetracker.data.organize.CategoryTree.hasChildren(cat.id, state.categories)
-            Row(
-                Modifier.fillMaxWidth()
-                    .then(if (hasKids) Modifier.clickable { drill = cat!!.id } else Modifier)
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text((cat?.name ?: "Unknown") + if (hasKids) "  ›" else "",
-                    style    = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.weight(1f))
-                Text(FormatUtils.formatInr(sum.total),
-                    style      = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium)
-            }
-            HorizontalDivider(thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-        }
-        if (state.categorySpend.isNotEmpty()) {
-            item(key = "breakdown_total") {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Total", style = MaterialTheme.typography.titleSmall)
-                    Text(FormatUtils.formatInr(state.totalSpend),
-                        style      = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold)
-                }
-            }
-        }
+
+        item(key = "tags") { TextButton(onClick = onOpenTags) { Text("Spend by tag ›") } }
     }
-    drill?.let { DrillDownDialog(it, state.rawCategorySpend, state.categories) { drill = null } }
 }
 
 @Composable
-private fun DrillDownDialog(parentId: Long, raw: Map<Long?, Long>, cats: List<com.expensetracker.data.db.CategoryEntity>, onDismiss: () -> Unit) {
-    val rows = com.expensetracker.data.organize.CategoryTree.drillDown(parentId, raw, com.expensetracker.data.organize.CategoryTree.parentMap(cats))
-    val byId = cats.associateBy { it.id }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(byId[parentId]?.name ?: "Category") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                rows.forEach { (id, v) ->
-                    Row(Modifier.fillMaxWidth()) {
-                        Text(if (id == parentId) "${byId[id]?.name} (not in a sub-category)" else byId[id]?.name ?: "?", Modifier.weight(1f))
-                        Text(FormatUtils.formatInr(v), fontWeight = FontWeight.Medium)
-                    }
-                }
-                if (rows.isEmpty()) Text("No spend in this period.")
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } })
+private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        content()
+    }
 }
 
-/** "2026-12-04" → "4 Dec". */
-private fun dayTip(iso: String): String {
-    val m = listOf("Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec")
-    return runCatching { "${iso.substring(8).toInt()} ${m[iso.substring(5, 7).toInt() - 1]}" }.getOrDefault(iso)
+@Composable
+private fun Muted(text: String) =
+    Text(text, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+private fun headline(report: AnalyticsReport, window: ReportWindow, year: Boolean): String {
+    val before = if (year) "the year before" else "the month before"
+    if (report.previousSpend <= 0) return "Nothing to compare with in $before."
+    val diff = report.spend - report.previousSpend
+    val at = if (window.isCurrent) " by this date" else ""
+    return when {
+        diff > 0 -> "${FormatUtils.formatInr(diff)} more than $before$at."
+        diff < 0 -> "${FormatUtils.formatInr(-diff)} less than $before$at."
+        else -> "Same as $before$at."
+    }
 }
 
-// ── CSV export ────────────────────────────────────────────────────────────────
+private fun periodLabel(state: AnalyticsUiState, window: ReportWindow): String {
+    if (state.unit == ReportUnit.MONTH) {
+        return HomePeriod(PeriodUnit.MONTH, state.offset).label(System.currentTimeMillis(), state.monthStartDay)
+    }
+    val f = SimpleDateFormat("MMM yyyy", Locale.ENGLISH)
+    return "${f.format(Date(window.current.first().end))} – ${f.format(Date(window.current.last().end))}"
+}
 
-private fun exportCsv(
-    context: Context,
-    data: List<CategorySum>,
-    catById: Map<Long, CategoryEntity>
-) {
+private fun exportCsv(context: Context, report: AnalyticsReport, name: (Long) -> String) {
     try {
         val file = File(context.cacheDir, "expense_breakdown.csv")
-        FileWriter(file).use { w ->
-            w.write("Category,Amount\n")
-            data.forEach { sum ->
-                val name = catById[sum.categoryId]?.name ?: "Unknown"
-                w.write("$name,${Money.toPlainRupees(sum.total)}\n")
-            }
-        }
-        val uri = FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.provider",
-            file
-        )
+        file.writeText("Category,Amount\n" + report.categories.joinToString("") { "${name(it.id)},${Money.toPlainRupees(it.paise)}\n" })
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.provider", file)
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/csv"
             putExtra(Intent.EXTRA_STREAM, uri)
@@ -252,21 +207,6 @@ private fun exportCsv(
         }
         context.startActivity(Intent.createChooser(intent, "Export breakdown"))
     } catch (_: Exception) {
-        // Silently ignore if FileProvider not yet configured
-    }
-}
-
-// ── Helpers ───────────────────────────────────────────────────────────────────
-
-@Composable
-private fun EmptyChart(msg: String) {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height(80.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(msg, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall)
+        android.widget.Toast.makeText(context, "Could not export", android.widget.Toast.LENGTH_SHORT).show()
     }
 }

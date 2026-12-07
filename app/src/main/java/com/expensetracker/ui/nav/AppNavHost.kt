@@ -99,6 +99,9 @@ fun AppNavHost(pendingOpen: String? = null, onOpened: () -> Unit = {}) {
                                     if (currentRoute == item.destination.route ||
                                         navController.popBackStack(item.destination.route, inclusive = false)) return@onClick
                                 }
+                                // Same for Analytics when a chart pushed Transactions on top of it.
+                                if (item.destination == AppDestination.Analytics &&
+                                    navController.popBackStack(item.destination.route, inclusive = false)) return@onClick
                                 navController.navigate(item.destination.route) {
                                     popUpTo(navController.graph.findStartDestination().id) {
                                         saveState = true
@@ -175,7 +178,13 @@ fun AppNavHost(pendingOpen: String? = null, onOpened: () -> Unit = {}) {
             }
 
             composable(AppDestination.Analytics.route) {
-                AnalyticsScreen(onOpenTags = { navController.navigate(AppDestination.Tags.route) })
+                AnalyticsScreen(
+                    onOpenTags = { navController.navigate(AppDestination.Tags.route) },
+                    onShowTransactions = { drill ->
+                        spendDrill = drill
+                        navController.navigate(AppDestination.Transactions.route) { launchSingleTop = true }
+                    }
+                )
             }
 
             composable(AppDestination.Settings.route) {

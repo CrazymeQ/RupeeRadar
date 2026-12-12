@@ -14,6 +14,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # gradle.properties points at a macOS JDK; drop that line on the runner only.
+      - run: sed -i '/^org.gradle.java.home=/d' gradle.properties
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -35,9 +38,8 @@ jobs:
             echo "$DEBUG_KEYSTORE_BASE64" | base64 -d > "$HOME/.android/debug.keystore"
           fi
 
-      # gradle.properties points at a macOS JDK path; override it here.
       - name: Test and build
-        run: gradle testDebugUnitTest assembleDebug -Dorg.gradle.java.home="$JAVA_HOME"
+        run: gradle testDebugUnitTest assembleDebug
 
       - uses: actions/upload-artifact@v4
         with:

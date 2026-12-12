@@ -70,7 +70,8 @@ top categories, recent transactions, add button. Review these before changing th
 
 ## Analytics (agreed 2026-12-07)
 
-- Least complicated: **one period control** (Month / Year with ‹ ›) drives the whole page.
+- Least complicated: **one period control** (Month / Year with ‹ ›) drives the whole page. Both its rows **stay fixed at the top**
+  while the page scrolls.
 - Four things, each answering one question: running total against the previous period (with a
   one-sentence verdict and a likely total); money in and out by month; one sorted category bar
   list with the change against before; the five merchants paid most.
